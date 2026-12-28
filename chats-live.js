@@ -131,7 +131,7 @@
   async function loadConversations() {
     if (!user) {
       conversations = [];
-      list.querySelectorAll('[data-chat]').forEach(el => el.remove());
+      list.querySelectorAll('[data-chat], [data-chat-id], .chat-empty').forEach(el => el.remove());
       setChatPlaceholder('Sign in above to load your conversations.');
       $('#chatName').textContent = 'Your chats';
       $('.chat-top small').textContent = 'Sign in to get started';
@@ -149,9 +149,10 @@
       if (!c) continue;
       let title = c.title || (c.kind === 'direct' ? 'Direct message' : 'Untitled conversation');
       let avatar = title.split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase();
+      let otherId = null;
       if (c.kind === 'direct') {
         const members = await sb.from('conversation_members').select('user_id').eq('conversation_id', c.id);
-        const otherId = (members.data || []).map(m => m.user_id).find(id => id !== user.id);
+        otherId = (members.data || []).map(m => m.user_id).find(id => id !== user.id) || null;
         if (otherId) {
           const p = await sb.from('profiles').select('display_name,username').eq('id', otherId).maybeSingle();
           if (p.data) { title = p.data.display_name; avatar = title.split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase(); }
