@@ -377,11 +377,6 @@
           const parent = m.reply_to ? await sb.from('messages').select('id,body').eq('id',m.reply_to).maybeSingle() : null;
           if (parent?.data) messageCache.set(parent.data.id,parent.data);
           renderMessage(m, name);
-          if (m.message_type !== 'text') {
-            const bubble = messageBox.querySelector('[data-message-id="' + m.id + '"]');
-            const target = bubble?.querySelector('.omni-attachments');
-            if (target) renderMessageAttachments(m.id, target);
-          }
         } else if (payload.eventType === 'UPDATE') {
           const m = payload.new;
           const old = messageBox.querySelector('[data-message-id="' + m.id + '"]');
