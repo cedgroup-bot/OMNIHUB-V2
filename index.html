@@ -75,6 +75,22 @@
 .omni-push-pending{opacity:.55}
 .omni-notification-preferences .primary{margin-top:10px;border:0;border-radius:9px;background:var(--violet);padding:9px 13px;font-weight:700}
 .omni-notification-badge{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;margin-left:auto;border-radius:20px;background:#e85e92;color:white;font-size:9px;font-weight:800}
+
+.omni-social-tools{padding:14px 8px 18px;border-bottom:1px solid var(--line);display:grid;gap:12px}
+.omni-social-actions{display:flex;gap:8px;flex-wrap:wrap}
+.omni-social-actions button{font-size:11px}
+.omni-social-actions b{margin-left:5px;color:var(--cyan)}
+.omni-privacy-toggle{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
+.omni-privacy-toggle input{accent-color:var(--violet)}
+.omni-people-search{display:flex;gap:8px}
+.omni-people-search input{flex:1;min-width:0;background:#0c101a;border:1px solid var(--line);border-radius:10px;padding:10px;color:white}
+.omni-people-search button{padding:0 13px}
+.omni-people-results{display:grid;gap:7px}
+.omni-person-row{display:flex;align-items:center;gap:10px;padding:9px 10px;background:#ffffff08;border:1px solid var(--line);border-radius:11px}
+.omni-person-row .meta{flex:1;min-width:0}
+.omni-person-row b{display:block;font-size:11px}
+.omni-person-row small{color:var(--muted);font-size:10px}
+.omni-person-row button{border:1px solid #6655a8;color:#c5b8ff;background:#211c37;border-radius:8px;padding:7px 10px;font-size:10px}
 </style></head>
 <body><div class="app">
 <aside class="sidebar"><div class="brand"><div class="logo">O</div><div><strong>OmniHub</strong><small>ONE SPACE. EVERYTHING.</small></div></div>
@@ -89,7 +105,19 @@
 <section class="view" id="chats"><div class="chat-layout"><div class="panel chat-list"><div class="section-head"><h2>Messages</h2><button class="soft-btn" data-action="compose">＋</button></div><input class="search" style="width:100%;margin-bottom:12px" placeholder="Search conversations"><div class="chat-row selected" data-chat="Amelia Morgan"><div class="avatar">AM</div><div class="meta"><b>Amelia Morgan</b><p>That sounds amazing! ✨</p></div><time>12:42</time></div><div class="chat-row" data-chat="Jason Lee"><div class="avatar" style="background:#4e8c91">JL</div><div class="meta"><b>Jason Lee</b><p>Sent you a photo</p></div><time>11:18</time></div><div class="chat-row" data-chat="Sofia Kim"><div class="avatar" style="background:#b97862">SK</div><div class="meta"><b>Sofia Kim</b><p>Are we still on for tonight?</p></div><time>10:04</time></div><div class="chat-row" data-chat="Marcus Reed"><div class="avatar" style="background:#8066ad">MR</div><div class="meta"><b>Marcus Reed</b><p>Voice message · 0:18</p></div><time>Yesterday</time></div><div class="chat-row" data-chat="Design Circle"><div class="avatar" style="background:#477d6e">DC</div><div class="meta"><b>Design Circle</b><p>Zoe: dropping the new files now</p></div><time>Yesterday</time></div></div>
 <div class="panel chat-window"><div class="chat-top"><div class="avatar" id="chatAvatar">AM</div><div class="meta"><b id="chatName">Amelia Morgan</b><small>● Active now · End-to-end style demo</small></div><button class="icon-btn" data-action="call">⌕</button><button class="icon-btn" data-action="more">···</button></div><div class="messages" id="messages"><div class="bubble">Hey! Have you checked out the new OmniHub space?</div><div class="bubble mine">Yes! The new design is looking incredible. Love having everything in one place.</div><div class="bubble">Right? Chats, feed, and inbox all together. It's so much easier.</div><div class="bubble mine">That sounds amazing! ✨</div></div><form class="composer" id="messageForm"><button type="button" class="icon-btn" data-action="attach">＋</button><input id="messageInput" placeholder="Write a message..." autocomplete="off"><button class="send">➤</button></form></div></div></section>
 <section class="view" id="inbox"><div class="panel"><div class="section-head"><div><h2>Inbox</h2><span class="muted tiny">Your conversations, all together.</span></div><button class="primary" data-action="compose">＋ New message</button></div><div class="inbox-item"><div class="avatar">AM</div><div class="meta"><b>Amelia Morgan <span style="color:#8b6cff">✦</span></b><p>That sounds amazing! ✨</p></div><time>12:42 PM</time></div><div class="inbox-item"><div class="avatar" style="background:#4e8c91">JL</div><div class="meta"><b>Jason Lee</b><p>📷 Sent you a photo</p></div><time>11:18 AM</time></div><div class="inbox-item"><div class="avatar" style="background:#b97862">SK</div><div class="meta"><b>Sofia Kim</b><p>Are we still on for tonight?</p></div><time>10:04 AM</time></div><div class="inbox-item"><div class="avatar" style="background:#8066ad">MR</div><div class="meta"><b>Marcus Reed</b><p>🎙 Voice message · 0:18</p></div><time>Yesterday</time></div><div class="inbox-item"><div class="avatar" style="background:#477d6e">DC</div><div class="meta"><b>Design Circle</b><p>Zoe: dropping the new files now</p></div><time>Yesterday</time></div></div></section>
-<section class="view" id="profile"><div class="panel"><div class="profile-hero"><div class="avatar profile-avatar">CD</div><button class="soft-btn edit" data-action="edit">Edit profile</button></div><div class="profile-info"><h2>Cedrick Dave Bajar <span style="color:#8b6cff">✦</span></h2><div class="handle">@cedrickdave · Creator</div><p class="bio">Creating, connecting, and exploring what's next. Welcome to my space. 🚀</p><div class="stats"><div><b>128</b><small>Posts</small></div><div><b>8.4K</b><small>Followers</small></div><div><b>642</b><small>Following</small></div></div></div><div class="profile-tabs"><span class="on">▦ POSTS</span><span>▣ REELS</span><span>♧ SAVED</span></div><div class="grid-posts" style="margin-top:14px"><div class="tile">✦</div><div class="tile">🌊</div><div class="tile">◈</div><div class="tile">☼</div><div class="tile">✺</div><div class="tile">⌘</div></div></div></section>
+<section class="view" id="profile"><div class="panel"><div class="profile-hero"><div class="avatar profile-avatar">CD</div><button class="soft-btn edit" data-action="edit">Edit profile</button></div><div class="profile-info"><h2>Cedrick Dave Bajar <span style="color:#8b6cff">✦</span></h2><div class="handle">@cedrickdave · Creator</div><p class="bio">Creating, connecting, and exploring what's next. Welcome to my space. 🚀</p><div class="stats"><div><b>128</b><small>Posts</small></div><div><b>8.4K</b><small>Followers</small></div><div><b>642</b><small>Following</small></div></div></div><div class="omni-social-tools">
+  <div class="omni-social-actions">
+    <button type="button" class="soft-btn" id="omniFollowersButton">Followers <b id="omniFollowersCount">0</b></button>
+    <button type="button" class="soft-btn" id="omniFollowingButton">Following <b id="omniFollowingCount">0</b></button>
+    <button type="button" class="soft-btn" id="omniRequestsButton">Follow requests <b id="omniRequestsCount">0</b></button>
+  </div>
+  <label class="omni-privacy-toggle"><input type="checkbox" id="omniPrivateProfile"> Private account (approve followers)</label>
+  <div class="omni-people-search"><input id="omniPeopleSearch" type="search" placeholder="Find people by name or @username"><button type="button" class="primary" id="omniSearchPeople">Search</button></div>
+  <div id="omniPeopleResults" class="omni-people-results"><span class="muted tiny">Sign in to discover and follow people.</span></div>
+  <div id="omniSocialList" class="omni-people-results" hidden></div>
+  <div id="omniFollowRequests" class="omni-people-results" hidden></div>
+</div>
+<div class="profile-tabs"><span class="on">▦ POSTS</span><span>▣ REELS</span><span>♧ SAVED</span></div><div class="grid-posts" style="margin-top:14px"><div class="tile">✦</div><div class="tile">🌊</div><div class="tile">◈</div><div class="tile">☼</div><div class="tile">✺</div><div class="tile">⌘</div></div></div></section>
 
 <section class="view" id="notifications"><div class="panel omni-notifications-panel">
   <div class="section-head"><div><h2>Notifications</h2><span class="muted tiny" id="omniNotificationSummary">Your recent activity</span></div>
