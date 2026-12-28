@@ -37,7 +37,7 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
 - Multiple attachments per message, image previews, native video/audio playback, and signed private downloads.
 - Per-file 50 MB limit and up to 10 attachments per message.
-- Attachment objects use conversation/user/message paths in the private `chat-media` bucket; metadata is stored in `message_attachments`.
+- Attachment objects use conversation/user/message paths in the private `chat-media` bucket; metadata is stored in `message_attachments` and delivered through Realtime.
 - Upload failures clean up uploaded objects and the pending message record.
 - The frontend never uses a service-role or secret key.
 
