@@ -95,7 +95,7 @@
       const names=new Map((people.data||[]).map(p=>[p.id,p.display_name||p.username||'OmniHub user']));
       viewerLine='<div class="omni-story-seen">Seen by '+(views||[]).length+(ids.length?'<div>'+(views||[]).map(v=>esc(names.get(v.viewer_id)||'OmniHub user')).join(' · ')+'</div>':'')+'</div>';
     }
-    modalOpen('Story · '+esc(s.author?.display_name||s.author?.username||'OmniHub'),'<div class="omni-story-viewer">'+media+(s.body?'<div class="omni-story-caption">'+esc(s.body)+'</div>':'')+'<div class="omni-story-meta">'+(activeIndex+1)+' of '+active.length+' · expires '+new Date(s.expires_at).toLocaleString()+'</div>'+viewerLine+'</div>',
+    modalOpen('Story · '+(s.author?.display_name||s.author?.username||'OmniHub'),'<div class="omni-story-viewer">'+media+(s.body?'<div class="omni-story-caption">'+esc(s.body)+'</div>':'')+'<div class="omni-story-meta">'+(activeIndex+1)+' of '+active.length+' · expires '+new Date(s.expires_at).toLocaleString()+'</div>'+viewerLine+'</div>',
       '<button class="soft-btn" id="omniStoryPrev">‹</button><button class="soft-btn" id="omniStoryNext">›</button>'+(mine?'<button class="soft-btn" id="omniStoryDelete">Delete</button>':'')+'<button class="primary" id="omniStoryDone">Done</button>');
     document.getElementById('omniStoryDone').onclick=closeModal;
     document.getElementById('omniStoryPrev').onclick=()=>{activeIndex=(activeIndex-1+active.length)%active.length;renderViewer();};
