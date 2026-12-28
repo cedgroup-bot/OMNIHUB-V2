@@ -160,7 +160,7 @@
       }
       conversations.push({ id:c.id, kind:c.kind, title, displayTitle:title, avatar, otherUserId: c.kind === 'direct' ? otherId : null, created_at:c.created_at });
     }
-    list.querySelectorAll('[data-chat]').forEach(el => el.remove());
+    list.querySelectorAll('[data-chat], [data-chat-id], .chat-empty').forEach(el => el.remove());
     const search = $('#omniChatSearch');
     const tools = $('.chat-tools');
     if (!search) {
