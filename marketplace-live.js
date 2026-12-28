@@ -11,7 +11,7 @@
     if(!user){products=[];favorites.clear();list.innerHTML='<div class="empty-state">Sign in to browse the marketplace.</div>';detail.innerHTML='<div class="empty-state">Sign in to view listings, save favorites, and contact sellers.</div>';count.textContent='Sign in required';return;}
     const [c,p,f,s,m]=await Promise.all([
       sb.from('marketplace_categories').select('id,name,slug').order('sort_order'),
-      sb.from('marketplace_products').select('id,seller_id,category_id,title,description,price,currency,condition,location,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100),
+      sb.from('marketplace_products').select('id,seller_id,category_id,title,description,price,currency,condition,location,status,created_at').order('created_at',{ascending:false}).limit(100),
       sb.from('marketplace_favorites').select('product_id').eq('user_id',user.id),
       sb.from('marketplace_stores').select('seller_id,store_name,slug,description,location'),
       sb.from('marketplace_moderators').select('user_id').eq('user_id',user.id).maybeSingle()
@@ -32,7 +32,7 @@
   }
   function filtered(){
     const q=(search.value||'').trim().toLowerCase(),cat=category.value;
-    let rows=products.filter(p=>(!cat||p.category_id===cat)&&(!q||(p.title+' '+p.description+' '+p.location).toLowerCase().includes(q)));
+    let rows=products.filter(p=>(activeTab==='mine'?p.seller_id===user.id:p.status==='active')&&(!cat||p.category_id===cat)&&(!q||(p.title+' '+p.description+' '+p.location).toLowerCase().includes(q)));
     if(activeTab==='favorites')rows=rows.filter(p=>favorites.has(p.id));
     if(activeTab==='mine')rows=rows.filter(p=>p.seller_id===user.id);
     if(sort.value==='price_asc')rows.sort((a,b)=>a.price-b.price);else if(sort.value==='price_desc')rows.sort((a,b)=>b.price-a.price);else if(sort.value==='oldest')rows.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
