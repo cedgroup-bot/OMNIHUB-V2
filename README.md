@@ -1,55 +1,51 @@
 # OmniHub
 
-A fresh, responsive social workspace prototype and messaging-platform foundation.
+A new social and messaging platform foundation. The sole source of truth is this repository.
 
-## Current frontend
+## Current app
 
-- Responsive Feed, Chats, Inbox, and Profile views.
-- Demo post publishing, likes, comments, stories, profile editing, and follow state.
-- Demo chat interactions currently remain browser-local; the chat UI has **not yet been switched to live accounts or cross-device messaging**.
+- Responsive dark premium UI with Feed, Chats, Inbox, and Profile views.
+- Feed, Inbox, and Profile interactions are still browser-local demo features.
+- Chats uses Supabase Auth, PostgreSQL, and Realtime for live direct messages, groups, and private channels.
 
-## Supabase backend foundation
+## Live Chats
 
-Connected project: **OmniHub v2** (`qpnxgyqeswgqgdrqhpqz`).
+- Email/password sign-up and sign-in.
+- Automatic profile creation after account registration.
+- Direct conversations created by exact username.
+- Group creation with a title, optional description, and username invitations.
+- Private channel creation with a title, optional description, and username invitations.
+- Persistent message history and Realtime message inserts/updates.
+- Member directory for each conversation.
+- Group/channel owners and admins can add and remove members.
+- Channel publishing is restricted by database Row Level Security to owners and admins; regular channel members are read-only.
+- Membership-scoped access to conversations, messages, and private media.
 
-The initial chat backend has been provisioned with:
-- User profiles.
-- Direct, group, and channel conversation records.
-- Conversation membership and roles.
-- Persistent messages with reply/forward references, edit/delete/pin timestamps, and message types.
-- Message reactions and attachment metadata.
-- A private `chat-media` Storage bucket (50 MB per object; approved image, video, audio, PDF, and text MIME types).
-- Row Level Security policies for signed-in users, membership-scoped message access, and private media access.
-- Realtime publication enabled for message inserts/updates/deletes.
+## Backend
 
-The browser client is initialized from `supabase-config.js` using the **publishable** key. This key is designed for browser use; never add a service-role or secret key to frontend files.
+Supabase project: `qpnxgyqeswgqgdrqhpqz`.
 
-## Current limitations
+The database includes profiles, conversations, conversation membership and roles, messages, reactions, attachment metadata, and a private `chat-media` Storage bucket. The frontend uses the Supabase publishable key from `supabase-config.js`. Never put a service-role or secret key in browser code.
 
-The Supabase schema and client initialization are in place, but the existing chat UI still uses demo/local browser state. Authentication screens, live conversation loading, real-time message delivery, member management, upload flows, calls, and end-to-end encryption are not yet implemented. Do not describe the app as a complete Telegram replacement yet.
+Channels created in this build are **private/invite-only**. Public channel discovery, join links, granular admin role promotion, message replies/reactions/editing UI, media upload UI, push notifications, voice/video calls, and end-to-end encryption are not implemented yet.
 
 ## Run locally
 
-Open `index.html` in a modern browser, or serve the repository:
+Serve the repository with:
 
 ```bash
 python -m http.server 8000
 ```
 
-Then visit http://localhost:8000.
+Then open http://localhost:8000.
 
-## Source of truth
+## Verification status
 
-This is the new OmniHub project. Do not reuse code from previous builds.
+- JavaScript syntax validation passed for `chats-live.js`.
+- Supabase security checks returned no findings after the channel publishing policy change.
+- The channel publishing policy was queried after deployment and is present.
+- Full browser testing with multiple real accounts has not yet been performed. Do not treat this build as fully end-to-end verified.
 
+## Project integrity
 
-## Live Chats integration (current build)
-
-The Chats view now includes:
-- Email/password sign-up and sign-in through Supabase Auth.
-- Automatic profile creation when an auth user is created.
-- A signed-in user's conversation list, direct-message creation by exact username, and persisted message history.
-- Realtime message inserts and updates for the open conversation.
-- Membership-scoped database access and a private media bucket foundation.
-
-The legacy Feed, Inbox, and Profile demo features remain browser-local. Group/channel creation UI, message editing/replies/reactions, uploads, push notifications, voice/video calls, moderation workflows, and end-to-end encryption remain future work. This build has passed JavaScript syntax validation and the Supabase security linter; it has not yet been browser-tested with two real accounts.
+OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
