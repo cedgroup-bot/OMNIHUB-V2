@@ -192,3 +192,5 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added RLS to cart, orders, order items, and order events. Buyers and sellers can only view their own order records.
 - Realtime order updates are enabled for buyer and seller dashboards.
 - Browser-level multi-account checkout, concurrent inventory, payment reconciliation, and end-to-end fulfillment testing remain pending.
+
+- Added seller review and approval of buyer refund requests. Payment settlement and refunds are recorded as order states only; no gateway or bank transfer verification is connected yet.
