@@ -194,3 +194,16 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Browser-level multi-account checkout, concurrent inventory, payment reconciliation, and end-to-end fulfillment testing remain pending.
 
 - Added seller review and approval of buyer refund requests. Payment settlement and refunds are recorded as order states only; no gateway or bank transfer verification is connected yet.
+
+## Marketplace Notifications & Seller Analytics — Build 019
+
+- Marketplace order creation sends an in-app notification to the seller.
+- Order status changes and payment-state changes notify the other order party.
+- Shipment status changes notify the buyer with the current delivery state.
+- Notifications are inserted by a trigger function in the private schema; browser users cannot directly create notifications. Existing notification RLS keeps reads and updates scoped to each recipient.
+- Added live notifications rendering, unread counts, mark-one-read and mark-all-read actions, and Realtime refreshes in the existing Notifications view.
+- Added a Seller Analytics tab with order totals, recent order volume, open orders, paid-order count, paid revenue by currency, average paid order by currency, and top products by units sold.
+- Added indexes for notification and marketplace history foreign keys.
+- Analytics use existing marketplace orders and order items and are limited to the seller's RLS-visible orders. Revenue includes paid orders only and excludes cancelled/refunded orders.
+- Notifications are in-app only; email, SMS, and browser push delivery are not added in this build.
+- No products or orders were present during deployment verification, so populated seller analytics and end-to-end multi-account notification testing remain pending.
