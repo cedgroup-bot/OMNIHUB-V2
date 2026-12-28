@@ -21,13 +21,24 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Channel publishing is restricted by database Row Level Security to owners and admins; regular channel members are read-only.
 - Membership-scoped access to conversations, messages, and private media.
 
+## Message tools — Build 005
+
+- Reply to a message; replies store a reference to the original message.
+- Add/remove emoji reactions, with reaction counts and Realtime refreshes.
+- Edit your own messages; edited status is shown.
+- Soft-delete your own messages for everyone in the conversation.
+- Pin/unpin your own messages.
+- Forward messages to another conversation where you are allowed to publish.
+- Database trigger validates that reply targets belong to the same conversation and that a forwarded source is visible to the current user.
+- Reactions are included in the Supabase Realtime publication.
+
 ## Backend
 
 Supabase project: `qpnxgyqeswgqgdrqhpqz`.
 
 The database includes profiles, conversations, conversation membership and roles, messages, reactions, attachment metadata, and a private `chat-media` Storage bucket. The frontend uses the Supabase publishable key from `supabase-config.js`. Never put a service-role or secret key in browser code.
 
-Channels created in this build are **private/invite-only**. Public channel discovery, join links, granular admin role promotion, message replies/reactions/editing UI, media upload UI, push notifications, voice/video calls, and end-to-end encryption are not implemented yet.
+Channels created in this build are **private/invite-only**. Public channel discovery, join links, granular admin role promotion, media upload UI, push notifications, voice/video calls, and end-to-end encryption are not implemented yet.
 
 ## Run locally
 
@@ -42,8 +53,10 @@ Then open http://localhost:8000.
 ## Verification status
 
 - JavaScript syntax validation passed for `chats-live.js`.
-- Supabase security checks returned no findings after the channel publishing policy change.
-- The channel publishing policy was queried after deployment and is present.
+- Supabase security checks returned no findings after the message tools changes.
+- Message-reference validation trigger was inspected after deployment.
+- Realtime publication was queried and includes both `messages` and `message_reactions`.
+- Supporting indexes were added for message references and attachment/reaction lookups.
 - Full browser testing with multiple real accounts has not yet been performed. Do not treat this build as fully end-to-end verified.
 
 ## Project integrity
