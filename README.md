@@ -49,6 +49,11 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Browser push remains a foundation only: push subscriptions were added in Build 007, but VAPID keys, service-worker registration, and a sender function are still required before device push can be enabled.
 - Follow notifications are preference-ready; a follow graph/action is not yet part of the app.
 
+- Build 008 JavaScript syntax validation passed. Notifications and preferences have RLS enabled, the message notification trigger is installed, and `notifications` is included in Supabase Realtime.
+- Message inserts create per-recipient notifications for new messages, replies, and @username mentions; attachment-only messages use an attachment notification body.
+- Browser push is not yet enabled; service worker, VAPID secrets, sender function, and real device delivery remain pending.
+- End-to-end multi-account notification testing remains pending.
+
 ## Media & attachments — Build 006
 
 - Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
