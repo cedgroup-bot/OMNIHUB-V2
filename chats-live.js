@@ -10,6 +10,8 @@
 
   let user = null, activeConversation = null, realtime = null, knownMessages = new Set(), authMode = 'signin';
   let conversations = [];
+  let messageCache = new Map();
+  let replyTarget = null;
 
   const say = message => {
     const toast = $('#toast');
@@ -67,24 +69,161 @@
     knownMessages = new Set();
   }
 
-  function renderMessage(message, senderName) {
+  function actionButton(action, label, message) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'omni-message-action';
+    button.dataset.msgAction = action;
+    button.dataset.messageId = message.id;
+    button.textContent = label;
+    return button;
+  }
+
+  function renderMessage(message, senderName, reactions = []) {
     if (knownMessages.has(message.id)) return;
     knownMessages.add(message.id);
+    messageCache.set(message.id, message);
     const el = document.createElement('div');
     el.className = 'bubble' + (message.sender_id === user?.id ? ' mine' : '');
     el.dataset.messageId = message.id;
-    if (message.deleted_at) {
-      el.textContent = 'This message was deleted';
-    } else {
-      el.textContent = message.body;
+    const body = document.createElement('div');
+    body.className = 'omni-message-body';
+    if (message.reply_to) {
+      const parent = messageCache.get(message.reply_to);
+      const quote = document.createElement('div');
+      quote.className = 'omni-reply-quote';
+      quote.textContent = parent ? '↳ ' + (parent.body || 'Message') : '↳ Replied message';
+      el.appendChild(quote);
     }
+    if (message.forwarded_from) {
+      const forwarded = document.createElement('small');
+      forwarded.className = 'omni-forwarded-label';
+      forwarded.textContent = 'Forwarded';
+      el.appendChild(forwarded);
+    }
+    body.textContent = message.deleted_at ? 'This message was deleted' : message.body;
+    el.appendChild(body);
     const meta = document.createElement('span');
     meta.className = 'live-bubble-meta';
-    meta.textContent = (senderName || (message.sender_id === user?.id ? 'You' : 'Member')) + ' · ' + new Date(message.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    meta.textContent = (senderName || (message.sender_id === user?.id ? 'You' : 'Member')) +
+      ' · ' + new Date(message.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) +
+      (message.edited_at && !message.deleted_at ? ' · edited' : '') +
+      (message.pinned_at ? ' · 📌 pinned' : '');
     el.appendChild(meta);
+    const reactionLine = document.createElement('div');
+    reactionLine.className = 'omni-reaction-line';
+    reactionLine.dataset.reactionsFor = message.id;
+    renderReactionLine(reactionLine, reactions);
+    el.appendChild(reactionLine);
+    if (!message.deleted_at) {
+      const actions = document.createElement('div');
+      actions.className = 'omni-message-actions';
+      actions.append(actionButton('reply','↩ Reply',message), actionButton('react','☺ React',message), actionButton('forward','↗ Forward',message));
+      if (message.sender_id === user?.id) {
+        actions.append(actionButton('edit','Edit',message), actionButton('delete','Delete',message), actionButton('pin',message.pinned_at ? 'Unpin' : 'Pin',message));
+      }
+      el.appendChild(actions);
+    }
     messageBox.appendChild(el);
     messageBox.scrollTop = messageBox.scrollHeight;
   }
+
+  function renderReactionLine(container, reactions) {
+    container.innerHTML = '';
+    const counts = {};
+    (reactions || []).forEach(r => { counts[r.emoji] = (counts[r.emoji] || 0) + 1; });
+    Object.entries(counts).forEach(([emoji,count]) => {
+      const item = document.createElement('span');
+      item.textContent = emoji + ' ' + count;
+      container.appendChild(item);
+    });
+  }
+
+  async function refreshReactions(messageId) {
+    if (!messageCache.has(messageId)) return;
+    const { data } = await sb.from('message_reactions').select('message_id,user_id,emoji').eq('message_id',messageId);
+    const line = messageBox.querySelector('[data-reactions-for="' + messageId + '"]');
+    if (line) renderReactionLine(line, data || []);
+  }
+
+  function setReplyTarget(message) {
+    replyTarget = message || null;
+    let banner = $('#omniReplyBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'omniReplyBanner';
+      banner.className = 'omni-reply-banner';
+      form.insertAdjacentElement('beforebegin', banner);
+    }
+    banner.innerHTML = '';
+    if (!replyTarget) { banner.style.display = 'none'; return; }
+    banner.style.display = 'flex';
+    const label = document.createElement('span');
+    label.textContent = 'Replying to: ' + String(replyTarget.body || '').slice(0,100);
+    const close = document.createElement('button');
+    close.type = 'button'; close.textContent = 'Cancel';
+    close.onclick = () => setReplyTarget(null);
+    banner.append(label, close);
+    $('#messageInput').focus();
+  }
+
+  async function handleMessageAction(action, message) {
+    if (!message || !activeConversation) return;
+    if (action === 'reply') return setReplyTarget(message);
+    if (action === 'react') {
+      const emoji = (prompt('Choose a reaction emoji:', '❤️') || '').trim();
+      if (!emoji) return;
+      const existing = await sb.from('message_reactions').select('message_id').eq('message_id',message.id).eq('user_id',user.id).eq('emoji',emoji).maybeSingle();
+      if (existing.data) {
+        const removed = await sb.from('message_reactions').delete().eq('message_id',message.id).eq('user_id',user.id).eq('emoji',emoji);
+        if (removed.error) return say(removed.error.message);
+      } else {
+        const added = await sb.from('message_reactions').insert({message_id:message.id,user_id:user.id,emoji});
+        if (added.error) return say(added.error.message);
+      }
+      return refreshReactions(message.id);
+    }
+    if (action === 'edit') {
+      if (message.sender_id !== user.id || message.deleted_at) return;
+      const body = prompt('Edit your message:', message.body);
+      if (body === null || !body.trim()) return;
+      const { error } = await sb.from('messages').update({body:body.trim().slice(0,20000),edited_at:new Date().toISOString()}).eq('id',message.id);
+      if (error) say(error.message); else say('Message edited.');
+      return;
+    }
+    if (action === 'delete') {
+      if (message.sender_id !== user.id || message.deleted_at) return;
+      if (!confirm('Delete this message for everyone?')) return;
+      const { error } = await sb.from('messages').update({body:'',deleted_at:new Date().toISOString()}).eq('id',message.id);
+      if (error) say(error.message); else say('Message deleted.');
+      return;
+    }
+    if (action === 'pin') {
+      if (message.sender_id !== user.id) return;
+      const { error } = await sb.from('messages').update({pinned_at:message.pinned_at ? null : new Date().toISOString()}).eq('id',message.id);
+      if (error) say(error.message); else say(message.pinned_at ? 'Message unpinned.' : 'Message pinned.');
+      return;
+    }
+    if (action === 'forward') {
+      const targets = conversations.filter(c => c.id !== activeConversation.id);
+      if (!targets.length) return say('Create another conversation before forwarding.');
+      const choices = targets.map((c,i) => (i+1) + '. ' + c.displayTitle + ' (' + c.kind + ')').join('\n');
+      const choice = Number(prompt('Forward to which conversation? Enter its number:\n' + choices));
+      const target = targets[choice - 1];
+      if (!target) return;
+      const { error } = await sb.from('messages').insert({
+        conversation_id:target.id,sender_id:user.id,body:message.body,message_type:message.message_type || 'text',forwarded_from:message.id
+      });
+      if (error) say(error.message); else say('Message forwarded.');
+    }
+  }
+
+  messageBox.addEventListener('click', e => {
+    const button = e.target.closest('[data-msg-action]');
+    if (!button) return;
+    const message = messageCache.get(button.dataset.messageId);
+    handleMessageAction(button.dataset.msgAction, message);
+  });
 
   async function showConversation(conversation) {
     activeConversation = conversation;
@@ -111,8 +250,10 @@
     $('#omniMembersBtn').onclick = () => viewMembers(conversation);
     if ($('#omniAddMembersBtn')) $('#omniAddMembersBtn').onclick = () => addMembers(conversation);
     setChatPlaceholder('Loading messages…');
+    messageCache = new Map();
+    setReplyTarget(null);
     const { data, error } = await sb.from('messages')
-      .select('id,conversation_id,sender_id,body,message_type,created_at,deleted_at')
+      .select('id,conversation_id,sender_id,body,message_type,created_at,deleted_at,edited_at,pinned_at,reply_to,forwarded_from')
       .eq('conversation_id', conversation.id)
       .order('created_at', { ascending: true })
       .limit(100);
@@ -124,7 +265,14 @@
       const result = await sb.from('profiles').select('id,display_name').in('id', senderIds);
       (result.data || []).forEach(p => profiles[p.id] = p.display_name);
     }
-    (data || []).forEach(m => renderMessage(m, profiles[m.sender_id]));
+    (data || []).forEach(m => messageCache.set(m.id,m));
+    const messageIds = (data || []).map(m => m.id);
+    let reactionRows = [];
+    if (messageIds.length) {
+      const rr = await sb.from('message_reactions').select('message_id,user_id,emoji').in('message_id',messageIds);
+      reactionRows = rr.data || [];
+    }
+    (data || []).forEach(m => renderMessage(m, profiles[m.sender_id], reactionRows.filter(r => r.message_id === m.id)));
     if (!data?.length) setChatPlaceholder('This conversation is ready. Send the first message.');
     realtime = sb.channel('omni-chat-' + conversation.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversation.id }, async payload => {
@@ -136,12 +284,27 @@
             const p = await sb.from('profiles').select('display_name').eq('id', m.sender_id).maybeSingle();
             name = p.data?.display_name || name;
           }
+          const parent = m.reply_to ? await sb.from('messages').select('id,body').eq('id',m.reply_to).maybeSingle() : null;
+          if (parent?.data) messageCache.set(parent.data.id,parent.data);
           renderMessage(m, name);
         } else if (payload.eventType === 'UPDATE') {
           const m = payload.new;
           const old = messageBox.querySelector('[data-message-id="' + m.id + '"]');
-          if (old) old.firstChild.textContent = m.deleted_at ? 'This message was deleted' : m.body;
+          if (old) {
+            messageCache.set(m.id,m);
+            const body = old.querySelector('.omni-message-body');
+            if (body) body.textContent = m.deleted_at ? 'This message was deleted' : m.body;
+            const meta = old.querySelector('.live-bubble-meta');
+            if (meta) meta.textContent = (m.sender_id === user.id ? 'You' : 'Member') + ' · ' + new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + (m.edited_at && !m.deleted_at ? ' · edited' : '') + (m.pinned_at ? ' · 📌 pinned' : '');
+            const pin = old.querySelector('[data-msg-action="pin"]');
+            if (pin) pin.textContent = m.pinned_at ? 'Unpin' : 'Pin';
+            if (m.deleted_at) old.querySelector('.omni-message-actions')?.remove();
+          }
         }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, payload => {
+        const reaction = payload.new || payload.old;
+        if (reaction?.message_id) refreshReactions(reaction.message_id);
       }).subscribe();
   }
 
@@ -338,10 +501,11 @@
       conversation_id: activeConversation.id,
       sender_id: user.id,
       body,
-      message_type: 'text'
+      message_type: 'text',
+      reply_to: replyTarget?.id || null
     });
     if (error) say(error.message);
-    else input.value = '';
+    else { input.value = ''; setReplyTarget(null); }
   }, true);
 
   // Prevent the legacy seeded rows from switching to fake demo conversations.
