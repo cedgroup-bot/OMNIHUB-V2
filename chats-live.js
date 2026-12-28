@@ -865,6 +865,112 @@
   });
   $('#omniSaveNotificationPreferences')?.addEventListener('click',saveNotificationPreferences);
 
+
+  // Build 009 — authenticated social graph
+  const socialToast = message => say(message);
+  async function loadSocialOverview() {
+    const results=await Promise.all([
+      sb.from('user_follows').select('id',{count:'exact',head:true}).eq('following_id',user.id).eq('status','accepted'),
+      sb.from('user_follows').select('id',{count:'exact',head:true}).eq('follower_id',user.id).eq('status','accepted'),
+      sb.from('user_follows').select('id',{count:'exact',head:true}).eq('following_id',user.id).eq('status','pending'),
+      sb.from('profiles').select('is_private').eq('id',user.id).maybeSingle()
+    ]);
+    if(results[0].error||results[1].error||results[2].error)return;
+    $('#omniFollowersCount').textContent=results[0].count||0;
+    $('#omniFollowingCount').textContent=results[1].count||0;
+    $('#omniRequestsCount').textContent=results[2].count||0;
+    $('#omniPrivateProfile').checked=!!results[3].data?.is_private;
+  }
+  function personRow(profile, actionLabel, action) {
+    const row=document.createElement('div');row.className='omni-person-row';
+    const avatar=document.createElement('div');avatar.className='avatar';avatar.textContent=(profile.display_name||profile.username||'?').split(/\\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
+    const meta=document.createElement('div');meta.className='meta';
+    const name=document.createElement('b');name.textContent=profile.display_name||'OmniHub member';
+    const handle=document.createElement('small');handle.textContent='@'+(profile.username||'member')+(profile.is_private?' · Private':'');
+    meta.append(name,handle);row.append(avatar,meta);
+    if(actionLabel){const button=document.createElement('button');button.type='button';button.textContent=actionLabel;button.onclick=action;row.append(button);}
+    return row;
+  }
+  async function searchSocialPeople() {
+    const target=$('#omniPeopleResults');const q=$('#omniPeopleSearch').value.trim().replace(/^@/,'');
+    if(!user)return socialToast('Sign in to find people.');
+    if(q.length<2)return socialToast('Enter at least two characters.');
+    target.replaceChildren(document.createTextNode('Searching…'));
+    const {data,error}=await sb.from('profiles').select('id,username,display_name,avatar_url,is_private')
+      .neq('id',user.id).or('username.ilike.%'+q+'%,display_name.ilike.%'+q+'%').limit(20);
+    if(error){target.textContent=error.message;return;}
+    target.replaceChildren();
+    if(!data?.length){target.textContent='No matching profiles found.';return;}
+    for(const p of data){
+      const [mine,theirs]=await Promise.all([
+        sb.from('user_follows').select('id,status').eq('follower_id',user.id).eq('following_id',p.id).maybeSingle(),
+        sb.from('user_follows').select('id,status').eq('follower_id',p.id).eq('following_id',user.id).maybeSingle()
+      ]);
+      let label='Follow';
+      if(mine.data?.status==='accepted')label='Following';
+      else if(mine.data?.status==='pending')label='Requested';
+      else if(theirs.data?.status==='pending')label='Follow back';
+      const row=personRow(p,label,async()=>{
+        if(mine.data?.status==='accepted'||mine.data?.status==='pending'){
+          const {error}=await sb.from('user_follows').delete().eq('id',mine.data.id);
+          if(error)return socialToast(error.message);
+        }else{
+          const {error}=await sb.from('user_follows').insert({follower_id:user.id,following_id:p.id});
+          if(error)return socialToast(error.code==='23505'?'A follow request already exists.':error.message);
+        }
+        await loadSocialOverview();await searchSocialPeople();
+      });
+      target.append(row);
+    }
+  }
+  async function loadSocialList(kind) {
+    const target=$('#omniSocialList');const requests=$('#omniFollowRequests');
+    requests.hidden=true;target.hidden=false;target.replaceChildren(document.createTextNode('Loading…'));
+    const column=kind==='followers'?'following_id':'follower_id';
+    const {data,error}=await sb.from('user_follows').select('follower_id,following_id')
+      .eq(column,user.id).eq('status','accepted').order('created_at',{ascending:false});
+    if(error){target.textContent=error.message;return;}
+    const ids=(data||[]).map(x=>kind==='followers'?x.follower_id:x.following_id);
+    if(!ids.length){target.textContent=kind==='followers'?'No followers yet.':'Not following anyone yet.';return;}
+    const people=await sb.from('profiles').select('id,username,display_name,is_private').in('id',ids);
+    target.replaceChildren();
+    (people.data||[]).forEach(p=>target.append(personRow(p,null,null)));
+  }
+  async function loadFollowRequests() {
+    const target=$('#omniFollowRequests');$('#omniSocialList').hidden=true;target.hidden=false;target.replaceChildren(document.createTextNode('Loading requests…'));
+    const {data,error}=await sb.from('user_follows').select('id,follower_id,created_at').eq('following_id',user.id).eq('status','pending').order('created_at',{ascending:false});
+    if(error){target.textContent=error.message;return;}
+    if(!data?.length){target.textContent='No pending follow requests.';return;}
+    const people=await sb.from('profiles').select('id,username,display_name,is_private').in('id',data.map(x=>x.follower_id));
+    target.replaceChildren();
+    for(const edge of data){
+      const p=(people.data||[]).find(x=>x.id===edge.follower_id);if(!p)continue;
+      const row=personRow(p,'Approve',async()=>{
+        const {error}=await sb.from('user_follows').update({status:'accepted'}).eq('id',edge.id);
+        if(error)return socialToast(error.message);
+        await loadSocialOverview();await loadFollowRequests();
+      });
+      const reject=document.createElement('button');reject.type='button';reject.textContent='Decline';
+      reject.onclick=async()=>{const {error}=await sb.from('user_follows').update({status:'rejected'}).eq('id',edge.id);if(error)return socialToast(error.message);await loadSocialOverview();await loadFollowRequests();};
+      row.append(reject);target.append(row);
+    }
+  }
+  $('#omniSearchPeople')?.addEventListener('click',searchSocialPeople);
+  $('#omniPeopleSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter')searchSocialPeople();});
+  $('#omniFollowersButton')?.addEventListener('click',()=>loadSocialList('followers'));
+  $('#omniFollowingButton')?.addEventListener('click',()=>loadSocialList('following'));
+  $('#omniRequestsButton')?.addEventListener('click',loadFollowRequests);
+  $('#omniPrivateProfile')?.addEventListener('change',async e=>{
+    if(!user){e.target.checked=false;return socialToast('Sign in to change privacy.');}
+    const {error}=await sb.from('profiles').update({is_private:e.target.checked}).eq('id',user.id);
+    if(error){e.target.checked=!e.target.checked;return socialToast(error.message);}
+    socialToast(e.target.checked?'Private profile enabled.':'Your profile is public.');
+  });
+  async function startSocialConnections() {
+    if(!user){$('#omniPeopleResults').textContent='Sign in to discover and follow people.';return;}
+    await loadSocialOverview();
+  }
+
   async function createCommunityButtons() {
     const groupButton = document.createElement('button');
     groupButton.type = 'button'; groupButton.textContent = '＋ Group';
@@ -1053,6 +1159,7 @@
     await loadConversations();
     if(user)startNotificationRealtime();
     else updateNotificationBadges(0);
+    if(user)startSocialConnections();
   }
 
   sb.auth.onAuthStateChange((_event, session) => {
