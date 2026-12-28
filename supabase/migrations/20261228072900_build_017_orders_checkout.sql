@@ -31,7 +31,7 @@ create or replace function private.enforce_marketplace_order_update() returns tr
 revoke all on function private.enforce_marketplace_order_update() from public,anon,authenticated;
 create trigger marketplace_orders_enforce_update before update on public.marketplace_orders for each row execute function private.enforce_marketplace_order_update();
 create or replace function private.checkout_marketplace_cart(p_items jsonb,p_shipping_name text,p_phone text,p_shipping_address text,p_shipping_city text,p_payment_method text,p_buyer_note text default '') returns jsonb language plpgsql security definer set search_path='' as $$ declare
- u uuid := (select auth.uid()); seller uuid; oid uuid; item record; product public.marketplace_products%rowtype; v_subtotal numeric(12,2); result jsonb := '[]'::jsonb; n integer;
+ u uuid := (select auth.uid()); seller uuid; currency_code text; oid uuid; item record; product public.marketplace_products%rowtype; v_subtotal numeric(12,2); result jsonb := '[]'::jsonb; n integer;
 begin
  if u is null then raise exception 'Sign in before checkout';end if;
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>25 then raise exception 'Cart must contain 1 to 25 products';end if;
@@ -39,7 +39,7 @@ begin
  if p_payment_method not in ('cash_on_delivery','manual_transfer') or char_length(coalesce(p_buyer_note,''))>1000 then raise exception 'Invalid payment method or order note';end if;
  select count(*) into n from jsonb_array_elements(p_items);if (select count(distinct x->>'product_id') from jsonb_array_elements(p_items) x)<>n then raise exception 'Duplicate products in cart';end if;
  perform set_config('app.marketplace_checkout','on',true);
- for seller in select distinct p.seller_id from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid order by p.seller_id loop
+ for seller,currency_code in select distinct p.seller_id,p.currency from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid order by p.seller_id,p.currency loop
  if seller=u then raise exception 'Cannot buy your own listing';end if;
  insert into public.marketplace_orders(buyer_id,seller_id,payment_method,currency,shipping_name,phone,shipping_address,shipping_city,buyer_note) values(u,seller,p_payment_method,v_currency,btrim(p_shipping_name),btrim(p_phone),btrim(p_shipping_address),btrim(p_shipping_city),coalesce(p_buyer_note,'')) returning id into oid;
  v_subtotal:=0;
