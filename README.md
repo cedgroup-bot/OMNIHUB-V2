@@ -126,3 +126,12 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Replaced static sidebar trends and demo follow suggestions with live database-backed sections.
 - Uses existing profiles, posts, and user_follows tables and their existing RLS policies; no additional database tables or permissions were required.
 - Search and recommendation behavior requires a signed-in account. Multi-account, browser, and device testing remain pending.
+
+## Stories & Status — Build 012
+
+- Added photo and text stories with server-enforced 24-hour expiry.
+- Added live story tray, viewer navigation, signed private photo URLs, author-only seen-by lists, and story deletion.
+- Added audience controls: accepted followers, or public visibility only when the author's profile is public. Private-profile stories remain limited to accepted followers.
+- Added RLS for stories, view receipts, and the private `story-media` Storage bucket; media uploads are scoped to each user's own folder and limited to image formats up to 10 MB.
+- Stories are included in Supabase Realtime. Expired stories are hidden by database policy and query filters; physical cleanup of expired rows/media is not yet scheduled.
+- Multi-account browser/device verification remains pending because the project currently has no populated profiles or story data.
