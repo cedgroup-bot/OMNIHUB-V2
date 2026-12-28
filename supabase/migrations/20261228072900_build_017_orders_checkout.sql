@@ -41,9 +41,9 @@ begin
  perform set_config('app.marketplace_checkout','on',true);
  for seller in select distinct p.seller_id from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid order by p.seller_id loop
  if seller=u then raise exception 'Cannot buy your own listing';end if;
- insert into public.marketplace_orders(buyer_id,seller_id,payment_method,currency,shipping_name,phone,shipping_address,shipping_city,buyer_note) values(u,seller,p_payment_method,'PHP',btrim(p_shipping_name),btrim(p_phone),btrim(p_shipping_address),btrim(p_shipping_city),coalesce(p_buyer_note,'')) returning id into oid;
+ insert into public.marketplace_orders(buyer_id,seller_id,payment_method,currency,shipping_name,phone,shipping_address,shipping_city,buyer_note) values(u,seller,p_payment_method,v_currency,btrim(p_shipping_name),btrim(p_phone),btrim(p_shipping_address),btrim(p_shipping_city),coalesce(p_buyer_note,'')) returning id into oid;
  v_subtotal:=0;
- for item in select (x->>'product_id')::uuid product_id,(x->>'quantity')::integer quantity from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid where p.seller_id=seller order by p.id loop
+ for item in select (x->>'product_id')::uuid product_id,(x->>'quantity')::integer quantity from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid where p.seller_id=seller and p.currency=v_currency order by p.id loop
  if item.quantity not between 1 and 99 then raise exception 'Invalid cart quantity';end if;
  select * into product from public.marketplace_products where id=item.product_id for update;
  if not found or product.status<>'active' then raise exception 'Product is unavailable';end if;
