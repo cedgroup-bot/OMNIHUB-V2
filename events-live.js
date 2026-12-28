@@ -62,7 +62,7 @@
     const member=roles.has(e.community_id);
     const canManage=canHost(e.community_id)||e.host_id===user.id;
     const full=e.capacity!==null&&going.length>=e.capacity&&status!=='going';
-    const rsvpButtons=status==='going'||status==='interested'
+    const rsvpButtons=!member?'<button type="button" data-event-join-community="'+e.community_id+'">Join community to RSVP</button>':status==='going'||status==='interested'
       ?'<button type="button" data-event-rsvp="cancel">Cancel RSVP</button>'
       :'<button type="button" class="primary" data-event-rsvp="going" '+(full?'disabled':'')+'>RSVP · Going</button><button type="button" data-event-rsvp="interested">Interested</button>';
     const reminder=myReminder.data;
