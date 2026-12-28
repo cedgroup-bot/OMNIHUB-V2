@@ -721,6 +721,150 @@
     await loadConversations();
   }
 
+
+  let notificationChannel = null;
+  let notificationUnreadCount = 0;
+
+  function formatNotificationTime(value) {
+    const date = new Date(value);
+    const seconds = Math.max(0,Math.floor((Date.now()-date.getTime())/1000));
+    if(seconds<60)return 'Just now';
+    if(seconds<3600)return Math.floor(seconds/60)+'m ago';
+    if(seconds<86400)return Math.floor(seconds/3600)+'h ago';
+    return date.toLocaleDateString();
+  }
+
+  function updateNotificationBadges(count) {
+    notificationUnreadCount = count;
+    document.querySelectorAll('[data-action="notifications"]').forEach(button => {
+      let badge = button.querySelector('.omni-notification-badge');
+      if(count>0) {
+        if(!badge){badge=document.createElement('span');badge.className='omni-notification-badge';button.appendChild(badge);}
+        badge.textContent=count>99?'99+':String(count);
+      } else if(badge) badge.remove();
+    });
+  }
+
+  async function refreshNotificationCount() {
+    if(!user)return updateNotificationBadges(0);
+    const {count,error}=await sb.from('notifications').select('id',{count:'exact',head:true}).is('read_at',null).is('archived_at',null);
+    if(!error)updateNotificationBadges(count||0);
+  }
+
+  function openNotificationsView() {
+    document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='notifications'));
+    document.querySelectorAll('[data-view]').forEach(x=>x.classList.remove('active'));
+    const title=$('#pageTitle'); if(title)title.textContent='Notifications';
+    loadNotificationCenter();
+  }
+
+  async function loadNotificationPreferences() {
+    if(!user)return;
+    const {data,error}=await sb.from('notification_preferences').select('*').eq('user_id',user.id).maybeSingle();
+    if(error)return;
+    const values=data||{messages_enabled:true,replies_enabled:true,mentions_enabled:true,follows_enabled:true};
+    document.querySelectorAll('[data-pref]').forEach(input=>{input.checked=values[input.dataset.pref]!==false;});
+  }
+
+  async function loadNotificationCenter() {
+    const list=$('#omniNotificationList');
+    if(!list)return;
+    if(!user){list.innerHTML='<div class="empty-state">Sign in to see your notifications.</div>';return;}
+    list.innerHTML='<div class="empty-state">Loading activity…</div>';
+    const {data,error}=await sb.from('notifications')
+      .select('id,actor_id,conversation_id,message_id,notification_type,title,body,created_at,read_at')
+      .is('archived_at',null).order('created_at',{ascending:false}).limit(100);
+    if(error){list.textContent='Could not load notifications: '+error.message;return;}
+    const actorIds=[...new Set((data||[]).map(x=>x.actor_id).filter(Boolean))];
+    let actors={};
+    if(actorIds.length){
+      const result=await sb.from('profiles').select('id,display_name,username').in('id',actorIds);
+      (result.data||[]).forEach(p=>actors[p.id]=p);
+    }
+    list.replaceChildren();
+    const unread=(data||[]).filter(x=>!x.read_at).length;
+    const summary=$('#omniNotificationSummary');
+    if(summary)summary.textContent=unread+' unread · '+(data||[]).length+' recent';
+    if(!data?.length){list.innerHTML='<div class="empty-state">You are all caught up. New messages and mentions will appear here.</div>';}
+    for(const item of data||[]){
+      const row=document.createElement('article');row.className='omni-notification-row'+(!item.read_at?' unread':'');
+      const icon=document.createElement('div');icon.className='omni-notification-icon';
+      icon.textContent=item.notification_type==='mention'?'@':item.notification_type==='reply'?'↩':item.notification_type==='follow'?'＋':item.notification_type==='system'?'✦':'✉';
+      const copy=document.createElement('div');copy.className='omni-notification-copy';
+      const actor=actors[item.actor_id];
+      const heading=document.createElement('b');heading.textContent=(actor?.display_name?actor.display_name+' · ':'')+item.title;
+      const body=document.createElement('p');body.textContent=item.body||'';
+      const time=document.createElement('time');time.textContent=formatNotificationTime(item.created_at);
+      copy.append(heading,body,time);
+      row.append(icon,copy);
+      if(!item.read_at){
+        const mark=document.createElement('button');mark.type='button';mark.textContent='Mark read';
+        mark.onclick=()=>markNotificationRead(item.id);
+        row.appendChild(mark);
+      }
+      row.addEventListener('click',e=>{
+        if(e.target.closest('button'))return;
+        if(item.conversation_id){
+          const conversation=conversations.find(c=>c.id===item.conversation_id);
+          if(conversation){showConversation(conversation);document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='chats'));document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='chats'));if(item.message_id)setTimeout(()=>messageBox.querySelector('[data-message-id="'+item.message_id+'"]')?.scrollIntoView({block:'center',behavior:'smooth'}),350);}
+        }
+        if(!item.read_at)markNotificationRead(item.id);
+      });
+      list.appendChild(row);
+    }
+    await refreshNotificationCount();
+    await loadNotificationPreferences();
+  }
+
+  async function markNotificationRead(id) {
+    const {error}=await sb.from('notifications').update({read_at:new Date().toISOString()}).eq('id',id).is('read_at',null);
+    if(error)return say(error.message);
+    await loadNotificationCenter();
+  }
+
+  async function markAllNotificationsRead() {
+    if(!user)return;
+    const {error}=await sb.from('notifications').update({read_at:new Date().toISOString()}).is('read_at',null);
+    if(error)return say(error.message);
+    say('All notifications marked as read.');
+    await loadNotificationCenter();
+  }
+
+  async function saveNotificationPreferences() {
+    if(!user)return say('Sign in to change notification preferences.');
+    const preferences={user_id:user.id,updated_at:new Date().toISOString()};
+    document.querySelectorAll('[data-pref]').forEach(input=>preferences[input.dataset.pref]=input.checked);
+    const {error}=await sb.from('notification_preferences').upsert(preferences,{onConflict:'user_id'});
+    if(error)return say(error.message);
+    say('Notification preferences saved.');
+  }
+
+  function startNotificationRealtime() {
+    if(notificationChannel)sb.removeChannel(notificationChannel);
+    notificationChannel=null;
+    if(!user)return;
+    notificationChannel=sb.channel('omni-notifications:'+user.id)
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+user.id},async payload=>{
+        await refreshNotificationCount();
+        if($('#notifications')?.classList.contains('active'))loadNotificationCenter();
+        else if(payload.eventType==='INSERT')say(payload.new?.title||'New notification');
+      }).subscribe();
+    refreshNotificationCount();
+  }
+
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-action="notifications"]');
+    if(!button)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    openNotificationsView();
+  },true);
+  $('#omniMarkAllRead')?.addEventListener('click',markAllNotificationsRead);
+  $('#omniNotificationSettings')?.addEventListener('click',()=>{
+    const panel=$('#omniNotificationPreferences');
+    if(panel)panel.hidden=!panel.hidden;
+  });
+  $('#omniSaveNotificationPreferences')?.addEventListener('click',saveNotificationPreferences);
+
   async function createCommunityButtons() {
     const groupButton = document.createElement('button');
     groupButton.type = 'button'; groupButton.textContent = '＋ Group';
@@ -904,7 +1048,11 @@
     user = session?.user || null;
     renderAuth();
     stopRealtime();
+    if(notificationChannel)sb.removeChannel(notificationChannel);
+    notificationChannel=null;
     await loadConversations();
+    if(user)startNotificationRealtime();
+    else updateNotificationBadges(0);
   }
 
   sb.auth.onAuthStateChange((_event, session) => {
