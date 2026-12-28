@@ -59,6 +59,7 @@
     const c=communities.find(x=>x.id===e.community_id),going=rsvpRows.filter(x=>x.status==='going'),interested=rsvpRows.filter(x=>x.status==='interested');
     const status=myStatus.data?.status||'';
     const host=people.get(e.host_id)||{};
+    const member=roles.has(e.community_id);
     const canManage=canHost(e.community_id)||e.host_id===user.id;
     const full=e.capacity!==null&&going.length>=e.capacity&&status!=='going';
     const rsvpButtons=status==='going'||status==='interested'
@@ -66,7 +67,7 @@
       :'<button type="button" class="primary" data-event-rsvp="going" '+(full?'disabled':'')+'>RSVP · Going</button><button type="button" data-event-rsvp="interested">Interested</button>';
     const reminder=myReminder.data;
     const reminderText=reminder&&!reminder.delivered_at?'Reminder set for '+fmt(reminder.remind_at,e.timezone):'No reminder set';
-    const reminderControls='<select id="omniEventReminderChoice" aria-label="Reminder time"><option value="60">1 hour before</option><option value="1440">1 day before</option><option value="15">15 minutes before</option></select><button type="button" data-event-reminder="set">Set reminder</button>'+(reminder&&!reminder.delivered_at?'<button type="button" data-event-reminder="remove">Remove reminder</button>':'');
+    const reminderControls=member?'<select id="omniEventReminderChoice" aria-label="Reminder time"><option value="60">1 hour before</option><option value="1440">1 day before</option><option value="15">15 minutes before</option></select><button type="button" data-event-reminder="set">Set reminder</button>'+(reminder&&!reminder.delivered_at?'<button type="button" data-event-reminder="remove">Remove reminder</button>':''):'<small class="muted">Join this community to set a reminder.</small>';
     const attendees=rsvpRows.map(x=>{const p=people.get(x.user_id)||{};return '<span class="omni-event-attendee">'+esc(p.display_name||p.username||'OmniHub member')+' · '+esc(x.status)+'</span>';}).join('');
     const commentHtml=commentRows.map(x=>{
       const p=people.get(x.author_id)||{};
@@ -132,6 +133,7 @@
   root.addEventListener('click',async ev=>{
     const open=ev.target.closest('[data-event-open]');if(open){try{await openEvent(open.dataset.eventOpen);}catch(e){toast(e.message);}return;}
     if(ev.target.closest('#omniEventCreate')){createEvent();return;}
+    const join=ev.target.closest('[data-event-join-community]');if(join){try{const {error}=await sb.from('community_members').insert({community_id:join.dataset.eventJoinCommunity,user_id:user.id});if(error&&error.code!=='23505')throw error;toast('You joined the community.');await load();await openEvent(selectedId);}catch(e){toast(e.message);}return;}
     const rsvp=ev.target.closest('[data-event-rsvp]');if(rsvp){try{const status=rsvp.dataset.eventRsvp==='cancel'?'cancelled':rsvp.dataset.eventRsvp;const {error}=await sb.from('event_rsvps').upsert({event_id:selectedId,user_id:user.id,status},{onConflict:'event_id,user_id'});if(error)throw error;toast(status==='cancelled'?'RSVP cancelled.':'Your RSVP is saved.');await openEvent(selectedId);}catch(e){toast(e.message);}return;}
     const reminder=ev.target.closest('[data-event-reminder]');if(reminder){try{if(reminder.dataset.eventReminder==='set')await setReminder();else{const {error}=await sb.from('event_reminders').delete().eq('event_id',selectedId).eq('user_id',user.id);if(error)throw error;toast('Reminder removed.');await openEvent(selectedId);}}catch(e){toast(e.message);}return;}
     const send=ev.target.closest('[data-event-comment-send]');if(send){try{const body=document.getElementById('omniEventCommentBody').value.trim();if(!body)throw new Error('Write a comment first.');const {error}=await sb.from('event_comments').insert({event_id:selectedId,author_id:user.id,parent_comment_id:replyTo,body});if(error)throw error;replyTo=null;await openEvent(selectedId);}catch(e){toast(e.message);}return;}
