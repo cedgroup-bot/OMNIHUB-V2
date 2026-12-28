@@ -1,15 +1,19 @@
 # OmniHub
 
-A fresh, responsive social workspace prototype combining four core areas:
+A fresh, responsive social workspace prototype.
 
-- **Chats** — conversation list, message view, and local demo composer.
-- **Feed** — stories, social posts, like interactions, and discovery sidebar.
-- **Profile** — creator profile, stats, and post grid.
-- **Inbox** — unified message list.
+## Current build
+
+- Feed, story creation, post publishing, likes, comments, and share action.
+- Chats with selectable conversations and locally saved message history.
+- Inbox navigation and creator profile editing.
+- Follow/unfollow state.
+- Responsive desktop and mobile navigation.
+- Local browser persistence using `localStorage`.
 
 ## Run locally
 
-This first UI build is dependency-free. Open `index.html` in a modern browser, or serve the repository with any static file server:
+Open `index.html` in a modern browser, or serve the repository:
 
 ```bash
 python -m http.server 8000
@@ -17,10 +21,10 @@ python -m http.server 8000
 
 Then visit http://localhost:8000.
 
-## Scope
+## Important: demo vs production
 
-This is the first frontend/debug preview. Interactions are local demo behavior only. Authentication, real-time messaging, media uploads, notifications, persistent storage, moderation, and backend APIs are not connected yet.
+This build stores demo content in the current browser/device only. It does **not** provide real multi-user accounts, cross-device sync, server-side storage, real-time delivery, push notifications, media hosting, moderation, or end-to-end encryption. Those require a configured backend and security rules. Do not treat the demo chat as private or encrypted.
 
 ## Source of truth
 
-This repository is the fresh OmniHub project. Do not pull implementation from earlier builds.
+This is the new OmniHub project. Do not reuse code from previous builds.
