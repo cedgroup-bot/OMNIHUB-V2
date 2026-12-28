@@ -157,3 +157,16 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added the Communities desktop/mobile navigation view, searchable community list, creation flow, community discussion feed, member roster, membership requests, role controls, join/leave actions, and live refresh.
 - Private community details and discussions remain visible only to members; pending applicants can see their own requested community state.
 - Multi-account browser/device validation remains pending because this project currently has no populated profiles or community test accounts.
+
+## Events & Meetups — Build 015
+
+- Added community events with title, description, venue/location, start/end timestamps, timezone, and optional attendee capacity.
+- Only active community owners, admins, and moderators can create events; event hosts and community moderators can update or remove them.
+- Event visibility inherits community privacy: public-community events are visible to signed-in users; private-community events are visible only to active community members.
+- Added attendee RSVPs with going/interested/cancelled states. Capacity is checked under an event-row lock in the database to prevent concurrent overbooking.
+- Added event attendee lists and one-level threaded event discussions, with database-enforced author and moderator permissions.
+- Added opt-in in-app reminders. Reminder schedules are stored in the database and checked while the app is open; browser notifications require browser permission. This is not server-side push delivery, so reminders do not fire while all app sessions are closed.
+- Added event-created, RSVP, comment, and reply notifications, controlled by the new `events_enabled` preference.
+- Added Events desktop/mobile navigation, searchable event list, event creation, RSVP controls, attendee roster, discussion composer/replies, reminder scheduling, and Realtime updates.
+- Added RLS, minimum authenticated table grants, indexes, and Realtime publication coverage for events, RSVPs, comments, and reminders.
+- Multi-account and real reminder-delivery tests remain pending because the project currently has no populated community/event test accounts.
