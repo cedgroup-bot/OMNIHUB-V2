@@ -121,7 +121,8 @@ create policy "Community posts visible to public or members" on public.community
 create policy "Active members publish community posts" on public.community_posts for insert to authenticated with check(author_id=(select auth.uid()) and private.is_community_member(community_id));
 create policy "Authors and moderators update community posts" on public.community_posts for update to authenticated using(author_id=(select auth.uid()) or private.can_moderate_community(community_id)) with check(author_id=(select auth.uid()) or private.can_moderate_community(community_id));
 create policy "Authors and moderators delete community posts" on public.community_posts for delete to authenticated using(author_id=(select auth.uid()) or private.can_moderate_community(community_id));
-grant select,insert,update,delete on public.communities,public.community_members,public.community_posts to authenticated;
+revoke all on table public.communities,public.community_members,public.community_posts from anon,authenticated,public;
+grant select,insert,update,delete on table public.communities,public.community_members,public.community_posts to authenticated;
 do $$ begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='communities') then alter publication supabase_realtime add table public.communities;end if;
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='community_members') then alter publication supabase_realtime add table public.community_members;end if;
