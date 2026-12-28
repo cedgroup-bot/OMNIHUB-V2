@@ -72,6 +72,7 @@
     knownMessages.add(message.id);
     const el = document.createElement('div');
     el.className = 'bubble' + (message.sender_id === user?.id ? ' mine' : '');
+    el.dataset.messageId = message.id;
     if (message.deleted_at) {
       el.textContent = 'This message was deleted';
     } else {
@@ -112,6 +113,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversation.id }, async payload => {
         if (payload.eventType === 'INSERT') {
           const m = payload.new;
+          if (!messageBox.querySelector('.bubble') && messageBox.querySelector('.chat-empty')) messageBox.innerHTML = '';
           let name = m.sender_id === user.id ? 'You' : 'Member';
           if (m.sender_id !== user.id) {
             const p = await sb.from('profiles').select('display_name').eq('id', m.sender_id).maybeSingle();
@@ -155,7 +157,7 @@
           if (p.data) { title = p.data.display_name; avatar = title.split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase(); }
         }
       }
-      conversations.push({ id:c.id, kind:c.kind, title, displayTitle:title, avatar, created_at:c.created_at });
+      conversations.push({ id:c.id, kind:c.kind, title, displayTitle:title, avatar, otherUserId: c.kind === 'direct' ? otherId : null, created_at:c.created_at });
     }
     list.querySelectorAll('[data-chat]').forEach(el => el.remove());
     const search = $('#omniChatSearch');
