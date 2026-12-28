@@ -41,3 +41,15 @@ Then visit http://localhost:8000.
 ## Source of truth
 
 This is the new OmniHub project. Do not reuse code from previous builds.
+
+
+## Live Chats integration (current build)
+
+The Chats view now includes:
+- Email/password sign-up and sign-in through Supabase Auth.
+- Automatic profile creation when an auth user is created.
+- A signed-in user's conversation list, direct-message creation by exact username, and persisted message history.
+- Realtime message inserts and updates for the open conversation.
+- Membership-scoped database access and a private media bucket foundation.
+
+The legacy Feed, Inbox, and Profile demo features remain browser-local. Group/channel creation UI, message editing/replies/reactions, uploads, push notifications, voice/video calls, moderation workflows, and end-to-end encryption remain future work. This build has passed JavaScript syntax validation and the Supabase security linter; it has not yet been browser-tested with two real accounts.
