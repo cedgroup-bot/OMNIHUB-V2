@@ -181,3 +181,14 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added Row Level Security, database ownership/immutability triggers, indexes, and Realtime coverage for listing changes, favorites, and seller inquiries.
 - Marketplace tables are restricted to authenticated users; public/anonymous access is revoked.
 - End-to-end multi-account image upload, inquiry, moderation, and browser/device testing remains pending.
+
+ 
+## Orders & Checkout — Build 017
+
+- Added a persistent per-user cart with quantity controls and server-validated checkout.
+- Checkout locks product rows, reads authoritative prices from the database, reserves inventory, and creates one order per seller in a single transaction.
+- Added buyer order history, seller order dashboard, item snapshots, status events, order-state validation, and stock restoration when an order is cancelled.
+- Added cash-on-delivery and manual-transfer payment records. No payment gateway is activated; sellers manually confirm receipt until merchant credentials and a provider integration are configured.
+- Added RLS to cart, orders, order items, and order events. Buyers and sellers can only view their own order records.
+- Realtime order updates are enabled for buyer and seller dashboards.
+- Browser-level multi-account checkout, concurrent inventory, payment reconciliation, and end-to-end fulfillment testing remain pending.
