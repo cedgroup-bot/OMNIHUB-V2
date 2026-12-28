@@ -13,6 +13,11 @@
   let messageCache = new Map();
   let replyTarget = null;
   let selectedFiles = [];
+  let conversationMemberIds = [];
+  let receiptCache = new Map();
+  let typingTimer = null;
+  let isTyping = false;
+  let presenceChannel = null;
   const MEDIA_BUCKET = 'chat-media';
   const MAX_FILE_BYTES = 50 * 1024 * 1024;
   const MAX_ATTACHMENTS = 10;
@@ -68,9 +73,127 @@
   }
 
   function stopRealtime() {
+    if (typingTimer) clearTimeout(typingTimer);
+    typingTimer = null;
+    isTyping = false;
     if (realtime) sb.removeChannel(realtime);
     realtime = null;
+    presenceChannel = null;
     knownMessages = new Set();
+    receiptCache = new Map();
+    conversationMemberIds = [];
+  }
+
+  function receiptLabel(messageId) {
+    const rows = receiptCache.get(messageId) || [];
+    const total = Math.max(0, conversationMemberIds.filter(id => id !== user?.id).length);
+    if (!total) return 'Sent';
+    const read = rows.filter(r => r.user_id !== user?.id && r.read_at).length;
+    const delivered = rows.filter(r => r.user_id !== user?.id && r.delivered_at).length;
+    if (read >= total) return 'Seen by everyone';
+    if (read) return 'Seen by ' + read + '/' + total;
+    if (delivered) return 'Delivered to ' + delivered + '/' + total;
+    return 'Sent';
+  }
+
+  function refreshReceiptLabel(messageId) {
+    const bubble = messageBox.querySelector('[data-message-id="' + messageId + '"]');
+    const meta = bubble?.querySelector('.live-bubble-meta');
+    const message = messageCache.get(messageId);
+    if (!meta || !message || message.sender_id !== user?.id) return;
+    const base = (meta.dataset.baseText || meta.textContent.split(' · ').filter(x => !/^(Sent|Delivered to|Seen by)/.test(x)).join(' · '));
+    meta.dataset.baseText = base;
+    meta.textContent = base + ' · ' + receiptLabel(messageId);
+  }
+
+  async function recordReceipts(messages, readNow = true) {
+    if (!user || !activeConversation) return;
+    const rows = (messages || []).filter(m => m.sender_id !== user.id && !m.deleted_at);
+    if (!rows.length) return;
+    const stamp = new Date().toISOString();
+    const payload = rows.map(m => ({
+      message_id:m.id, conversation_id:activeConversation.id, user_id:user.id,
+      delivered_at:stamp, read_at:readNow ? stamp : null
+    }));
+    const { error } = await sb.from('message_receipts').upsert(payload,{onConflict:'message_id,user_id'});
+    if (error) console.warn('Receipt update failed:',error.message);
+  }
+
+  async function refreshReceipts(messageIds) {
+    if (!messageIds?.length) return;
+    const { data, error } = await sb.from('message_receipts')
+      .select('message_id,user_id,delivered_at,read_at')
+      .in('message_id',messageIds);
+    if (error) return;
+    receiptCache = new Map();
+    (data || []).forEach(row => {
+      if (!receiptCache.has(row.message_id)) receiptCache.set(row.message_id,[]);
+      receiptCache.get(row.message_id).push(row);
+    });
+    messageIds.forEach(refreshReceiptLabel);
+  }
+
+  function updatePresenceLabel() {
+    const small = $('.chat-top small');
+    if (!small || !realtime) return;
+    const state = realtime.presenceState();
+    const online = Object.values(state).flat().filter(p => p.user_id && p.user_id !== user?.id);
+    const unique = [...new Set(online.map(p => p.user_id))];
+    const names = [...new Set(online.map(p => p.display_name).filter(Boolean))];
+    const typing = [...new Set(online.filter(p => p.typing).map(p => p.display_name || 'Someone'))];
+    const base = activeConversation?.kind === 'channel' ? 'Channel' : activeConversation?.kind === 'group' ? 'Group conversation' : 'Direct message';
+    small.textContent = typing.length ? typing.join(', ') + (typing.length === 1 ? ' is typing…' : ' are typing…') : unique.length ? names.slice(0,3).join(', ') + (unique.length > 3 ? ' +' + (unique.length-3) : '') + ' online' : base + ' · You are here';
+    const indicator = $('#omniTypingIndicator');
+    if (indicator) indicator.textContent = typing.length ? typing.join(', ') + (typing.length === 1 ? ' is typing…' : ' are typing…') : '';
+  }
+
+  function sendTypingState(typing) {
+    if (!realtime || !user || isTyping === typing) return;
+    isTyping = typing;
+    realtime.send({type:'broadcast',event:'typing',payload:{user_id:user.id,display_name:user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member',typing}});
+  }
+
+  function handleTypingInput() {
+    if (!user || !activeConversation) return;
+    sendTypingState(true);
+    if (typingTimer) clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => sendTypingState(false),1300);
+  }
+
+  async function showMediaGallery(conversation) {
+    const idsResult = await sb.from('messages').select('id').eq('conversation_id',conversation.id).order('created_at',{ascending:false}).limit(500);
+    if (idsResult.error) return say(idsResult.error.message);
+    const ids = (idsResult.data || []).map(x => x.id);
+    if (!ids.length) return say('No shared media yet.');
+    const {data,error} = await sb.from('message_attachments')
+      .select('id,message_id,bucket_id,object_path,file_name,mime_type,byte_size,created_at')
+      .in('message_id',ids).order('created_at',{ascending:false});
+    if (error) return say(error.message);
+    if (!data?.length) return say('No shared media yet.');
+    let modal = $('#omniMediaGallery');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'omniMediaGallery';
+      modal.className = 'omni-gallery-backdrop';
+      modal.innerHTML = '<section class="omni-gallery" role="dialog" aria-modal="true" aria-label="Shared media"><header><b>Shared media</b><button type="button" aria-label="Close">✕</button></header><div class="omni-gallery-grid"></div></section>';
+      chatView.appendChild(modal);
+      modal.querySelector('header button').onclick = () => modal.classList.remove('open');
+      modal.addEventListener('click',e=>{if(e.target===modal)modal.classList.remove('open');});
+    }
+    const grid = modal.querySelector('.omni-gallery-grid');
+    grid.replaceChildren();
+    for (const item of data) {
+      const signed = await sb.storage.from(item.bucket_id).createSignedUrl(item.object_path,3600);
+      if (signed.error || !signed.data?.signedUrl) continue;
+      const card=document.createElement('a'); card.className='omni-gallery-item';
+      card.href=signed.data.signedUrl; card.target='_blank'; card.rel='noopener noreferrer';
+      const mime=item.mime_type || '';
+      if(mime.startsWith('image/')) { const img=document.createElement('img'); img.src=signed.data.signedUrl; img.alt=item.file_name; img.loading='lazy'; card.appendChild(img); }
+      else { const icon=document.createElement('span'); icon.className='omni-gallery-file-icon'; icon.textContent=mime.startsWith('video/')?'▶':mime.startsWith('audio/')?'♫':'▤'; card.appendChild(icon); }
+      const name=document.createElement('small'); name.textContent=item.file_name; card.appendChild(name);
+      grid.appendChild(card);
+    }
+    modal.classList.add('open');
   }
 
   function actionButton(action, label, message) {
@@ -187,7 +310,9 @@
       ' · ' + new Date(message.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) +
       (message.edited_at && !message.deleted_at ? ' · edited' : '') +
       (message.pinned_at ? ' · 📌 pinned' : '');
+    if (message.sender_id === user?.id) meta.dataset.baseText = meta.textContent;
     el.appendChild(meta);
+    if (message.sender_id === user?.id) refreshReceiptLabel(message.id);
     const reactionLine = document.createElement('div');
     reactionLine.className = 'omni-reaction-line';
     reactionLine.dataset.reactionsFor = message.id;
@@ -323,10 +448,14 @@
       tools.style.cssText = 'display:flex;gap:6px;align-items:center;margin-left:auto';
       $('.chat-top').appendChild(tools);
     }
-    tools.innerHTML = '<button type="button" class="icon-btn" id="omniMembersBtn" title="View members">Members</button>' +
+    tools.innerHTML = '<button type="button" class="icon-btn" id="omniMembersBtn" title="View members">Members</button><button type="button" class="icon-btn" id="omniMediaBtn" title="Browse shared media">Media</button>' +
       (conversation.kind !== 'direct' && ['owner','admin'].includes(conversation.role) ? '<button type="button" class="icon-btn" id="omniAddMembersBtn" title="Add members">＋ Add</button>' : '');
+    $('#omniMediaBtn').onclick = () => showMediaGallery(conversation);
     $('#omniMembersBtn').onclick = () => viewMembers(conversation);
     if ($('#omniAddMembersBtn')) $('#omniAddMembersBtn').onclick = () => addMembers(conversation);
+    let typingIndicator = $('#omniTypingIndicator');
+    if (!typingIndicator) { typingIndicator = document.createElement('div'); typingIndicator.id = 'omniTypingIndicator'; typingIndicator.className = 'omni-typing-indicator'; form.insertAdjacentElement('beforebegin',typingIndicator); }
+    typingIndicator.textContent = '';
     setChatPlaceholder('Loading messages…');
     messageCache = new Map();
     setReplyTarget(null);
@@ -344,6 +473,10 @@
       (result.data || []).forEach(p => profiles[p.id] = p.display_name);
     }
     (data || []).forEach(m => messageCache.set(m.id,m));
+    const memberResult = await sb.from('conversation_members').select('user_id').eq('conversation_id',conversation.id);
+    conversationMemberIds = (memberResult.data || []).map(x => x.user_id);
+    await refreshReceipts((data || []).filter(m=>m.sender_id===user.id).map(m=>m.id));
+    await recordReceipts(data || [], document.visibilityState === 'visible');
     const messageIds = (data || []).map(m => m.id);
     let reactionRows = [];
     if (messageIds.length) {
@@ -364,7 +497,7 @@
     });
     (data || []).forEach(m => renderMessage(m, profiles[m.sender_id], reactionRows.filter(r => r.message_id === m.id), attachmentsByMessage.get(m.id) || []));
     if (!data?.length) setChatPlaceholder('This conversation is ready. Send the first message.');
-    realtime = sb.channel('omni-chat-' + conversation.id)
+    realtime = sb.channel('omni-chat:' + conversation.id,{config:{private:true,presence:{key:user.id}}})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversation.id }, async payload => {
         if (payload.eventType === 'INSERT') {
           const m = payload.new;
@@ -396,6 +529,24 @@
         const reaction = payload.new || payload.old;
         if (reaction?.message_id) refreshReactions(reaction.message_id);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_receipts', filter:'conversation_id=eq.' + conversation.id }, payload => {
+        const row = payload.new || payload.old;
+        if (!row?.message_id) return;
+        if (!receiptCache.has(row.message_id)) receiptCache.set(row.message_id,[]);
+        const rows = receiptCache.get(row.message_id);
+        const index = rows.findIndex(x=>x.user_id===row.user_id);
+        if (payload.eventType==='DELETE') { if(index>=0) rows.splice(index,1); }
+        else if(index>=0) rows[index]=row; else rows.push(row);
+        refreshReceiptLabel(row.message_id);
+      })
+      .on('presence',{event:'sync'},updatePresenceLabel)
+      .on('broadcast',{event:'typing'},payload=>{
+        const indicator=$('#omniTypingIndicator');
+        if(!indicator || payload.payload?.user_id===user.id) return;
+        const state=realtime.presenceState();
+        const typing=[...new Set(Object.values(state).flat().filter(p=>p.typing && p.user_id!==user.id).map(p=>p.display_name||'Someone'))];
+        indicator.textContent=typing.length?typing.join(', ')+' is typing…':'';
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_attachments' }, payload => {
         const messageId = payload.new?.message_id;
         if (!messageId || !messageCache.has(messageId)) return;
@@ -408,7 +559,12 @@
           bubble.appendChild(target);
         }
         renderMessageAttachments(messageId, target);
-      }).subscribe();
+      }).subscribe(async status => {
+        if(status==='SUBSCRIBED') {
+          await realtime.track({user_id:user.id,display_name:user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member',typing:false,online_at:new Date().toISOString()});
+          updatePresenceLabel();
+        }
+      });
   }
 
   async function loadConversations() {
@@ -592,6 +748,11 @@
   }
 
 
+  $('#messageInput').addEventListener('input',handleTypingInput);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible' && activeConversation && messageCache.size) recordReceipts([...messageCache.values()],true);
+  });
+
   const attachButton = form.querySelector('[data-action="attach"]');
   const fileInput = document.createElement('input');
   fileInput.type = 'file'; fileInput.multiple = true; fileInput.hidden = true;
@@ -710,6 +871,7 @@
       selectedFiles = []; fileInput.value = ''; showAttachmentQueue();
       setReplyTarget(null);
       say(files.length ? 'Message sent with ' + files.length + ' attachment(s).' : 'Message sent.');
+      sendTypingState(false);
     } catch (error) {
       say(error.message || 'Could not send this message.');
     } finally {
