@@ -61,7 +61,12 @@ Then open http://localhost:8000.
 
 ## Verification status
 
-- Build 006 JavaScript syntax validation and live browser upload/download testing are pending.
+- JavaScript syntax validation passed for the Build 006 `chats-live.js` implementation.
+- The `chat-media` bucket remains private, has a 50 MB per-file limit, and allows the configured image/video/audio/document MIME types.
+- Storage and attachment RLS are enabled; upload and metadata policies bind each object path to the signed-in conversation member and message sender.
+- `message_attachments` is included in the Supabase Realtime publication.
+- Supabase security checks completed with no security findings.
+- End-to-end browser upload/download testing with multiple real accounts has not yet been performed.
 - Supabase security checks returned no findings after the message tools changes.
 - Message-reference validation trigger was inspected after deployment.
 - Realtime publication was queried and includes both `messages` and `message_reactions`.
