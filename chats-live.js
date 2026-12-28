@@ -762,7 +762,7 @@
     if(!user)return;
     const {data,error}=await sb.from('notification_preferences').select('*').eq('user_id',user.id).maybeSingle();
     if(error)return;
-    const values=data||{messages_enabled:true,replies_enabled:true,mentions_enabled:true,follows_enabled:true};
+    const values=data||{messages_enabled:true,replies_enabled:true,mentions_enabled:true,follows_enabled:true,reactions_enabled:true};
     document.querySelectorAll('[data-pref]').forEach(input=>{input.checked=values[input.dataset.pref]!==false;});
   }
 
@@ -789,7 +789,7 @@
     for(const item of data||[]){
       const row=document.createElement('article');row.className='omni-notification-row'+(!item.read_at?' unread':'');
       const icon=document.createElement('div');icon.className='omni-notification-icon';
-      icon.textContent=item.notification_type==='mention'?'@':item.notification_type==='reply'?'↩':item.notification_type==='follow'?'＋':item.notification_type==='system'?'✦':'✉';
+      icon.textContent=item.notification_type==='mention'?'@':item.notification_type==='reply'||item.notification_type==='post_reply'?'↩':item.notification_type==='post_reaction'?'♥':item.notification_type==='post_comment'?'◯':item.notification_type==='follow'||item.notification_type==='follow_request'?'＋':item.notification_type==='system'?'✦':'✉';
       const copy=document.createElement('div');copy.className='omni-notification-copy';
       const actor=actors[item.actor_id];
       const heading=document.createElement('b');heading.textContent=(actor?.display_name?actor.display_name+' · ':'')+item.title;
