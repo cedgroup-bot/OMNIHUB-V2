@@ -170,3 +170,14 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added Events desktop/mobile navigation, searchable event list, event creation, RSVP controls, attendee roster, discussion composer/replies, reminder scheduling, and Realtime updates.
 - Added RLS, minimum authenticated table grants, indexes, and Realtime publication coverage for events, RSVPs, comments, and reminders.
 - Multi-account and real reminder-delivery tests remain pending because the project currently has no populated community/event test accounts.
+
+ 
+## Marketplace — Build 016
+
+- Added product categories, seller storefronts, product listings, pricing, condition, and location fields.
+- Added private product image storage with signed image URLs, seller-scoped upload paths, and an 8 MB per-image limit for JPEG, PNG, WebP, and AVIF.
+- Added marketplace browsing, text search, category filters, price sorting, favorites, seller inquiries, and seller listing management.
+- Added listing and seller reporting with a moderator-only review queue foundation. Moderator membership is provisioned by trusted project administrators; users cannot grant themselves moderator status.
+- Added Row Level Security, database ownership/immutability triggers, indexes, and Realtime coverage for listing changes, favorites, and seller inquiries.
+- Marketplace tables are restricted to authenticated users; public/anonymous access is revoked.
+- End-to-end multi-account image upload, inquiry, moderation, and browser/device testing remains pending.
