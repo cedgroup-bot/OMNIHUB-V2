@@ -111,3 +111,21 @@ do $$ begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='event_rsvps') then alter publication supabase_realtime add table public.event_rsvps;end if;
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='event_comments') then alter publication supabase_realtime add table public.event_comments;end if;
 end $$;
+
+-- Hardening: index comment/reminder owners and prevent capacity reductions below current attendance.
+create index if not exists event_comments_author_idx on public.event_comments(author_id,created_at desc);
+create index if not exists event_reminders_user_idx on public.event_reminders(user_id,remind_at);
+create or replace function private.enforce_community_event() returns trigger language plpgsql set search_path='' as $$
+declare v_going integer;
+begin
+ if tg_op='INSERT' then
+  if new.host_id<>(select auth.uid()) or not private.can_moderate_community(new.community_id) then raise exception 'Only active community moderators can host events as themselves';end if;return new;
+ elsif tg_op='UPDATE' then
+  if new.id<>old.id or new.community_id<>old.community_id or new.host_id<>old.host_id then raise exception 'Event identity cannot be changed';end if;
+  if old.host_id<>(select auth.uid()) and not private.can_moderate_community(old.community_id) then raise exception 'Only the host or community moderators can edit this event';end if;
+  if new.capacity is not null then select count(*) into v_going from public.event_rsvps r where r.event_id=old.id and r.status='going';if new.capacity<v_going then raise exception 'Capacity cannot be lower than the current number of going attendees';end if;end if;
+  new.updated_at:=now();return new;
+ elsif tg_op='DELETE' then
+  if old.host_id<>(select auth.uid()) and not private.can_moderate_community(old.community_id) then raise exception 'Only the host or community moderators can delete this event';end if;return old;
+ end if;return coalesce(new,old);
+end; $$;
