@@ -31,7 +31,7 @@ create or replace function private.enforce_marketplace_order_update() returns tr
 revoke all on function private.enforce_marketplace_order_update() from public,anon,authenticated;
 create trigger marketplace_orders_enforce_update before update on public.marketplace_orders for each row execute function private.enforce_marketplace_order_update();
 create or replace function private.checkout_marketplace_cart(p_items jsonb,p_shipping_name text,p_phone text,p_shipping_address text,p_shipping_city text,p_payment_method text,p_buyer_note text default '') returns jsonb language plpgsql security definer set search_path='' as $$ declare
- u uuid := (select auth.uid()); seller uuid; oid uuid; item record; product public.marketplace_products%rowtype; subtotal numeric(12,2); result jsonb := '[]'::jsonb; n integer;
+ u uuid := (select auth.uid()); seller uuid; oid uuid; item record; product public.marketplace_products%rowtype; v_subtotal numeric(12,2); result jsonb := '[]'::jsonb; n integer;
 begin
  if u is null then raise exception 'Sign in before checkout';end if;
  if jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>25 then raise exception 'Cart must contain 1 to 25 products';end if;
@@ -42,7 +42,7 @@ begin
  for seller in select distinct p.seller_id from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid order by p.seller_id loop
  if seller=u then raise exception 'Cannot buy your own listing';end if;
  insert into public.marketplace_orders(buyer_id,seller_id,payment_method,currency,shipping_name,phone,shipping_address,shipping_city,buyer_note) values(u,seller,p_payment_method,'PHP',btrim(p_shipping_name),btrim(p_phone),btrim(p_shipping_address),btrim(p_shipping_city),coalesce(p_buyer_note,'')) returning id into oid;
- subtotal:=0;
+ v_subtotal:=0;
  for item in select (x->>'product_id')::uuid product_id,(x->>'quantity')::integer quantity from jsonb_array_elements(p_items) x join public.marketplace_products p on p.id=(x->>'product_id')::uuid where p.seller_id=seller order by p.id loop
  if item.quantity not between 1 and 99 then raise exception 'Invalid cart quantity';end if;
  select * into product from public.marketplace_products where id=item.product_id for update;
@@ -50,8 +50,8 @@ begin
  if product.stock_quantity<item.quantity then raise exception 'Insufficient stock for %',product.title;end if;
  update public.marketplace_products set stock_quantity=stock_quantity-item.quantity,status=case when stock_quantity-item.quantity=0 then 'sold' else status end where id=product.id;
  insert into public.marketplace_order_items(order_id,product_id,product_title,unit_price,quantity,line_total) values(oid,product.id,product.title,product.price,item.quantity,product.price*item.quantity);
- subtotal:=subtotal+product.price*item.quantity;end loop;
- update public.marketplace_orders set subtotal=subtotal,total=subtotal where id=oid;
+ v_subtotal:=v_subtotal+product.price*item.quantity;end loop;
+ update public.marketplace_orders set subtotal=v_subtotal,total=v_subtotal where id=oid;
  result:=result||jsonb_build_array(jsonb_build_object('order_id',oid,'seller_id',seller,'total',subtotal));end loop;
  if jsonb_array_length(result)=0 then raise exception 'No valid products';end if;
  delete from public.marketplace_cart_items where user_id=u;return result;end; $$;
