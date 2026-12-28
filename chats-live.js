@@ -18,6 +18,7 @@
   let typingTimer = null;
   let isTyping = false;
   let presenceChannel = null;
+  let remoteTyping = new Map();
   const MEDIA_BUCKET = 'chat-media';
   const MAX_FILE_BYTES = 50 * 1024 * 1024;
   const MAX_ATTACHMENTS = 10;
@@ -79,6 +80,7 @@
     if (realtime) sb.removeChannel(realtime);
     realtime = null;
     presenceChannel = null;
+    remoteTyping = new Map();
     knownMessages = new Set();
     receiptCache = new Map();
     conversationMemberIds = [];
@@ -113,7 +115,7 @@
     const stamp = new Date().toISOString();
     const payload = rows.map(m => ({
       message_id:m.id, conversation_id:activeConversation.id, user_id:user.id,
-      delivered_at:stamp, read_at:readNow ? stamp : null
+      delivered_at:stamp, ...(readNow ? {read_at:stamp} : {})
     }));
     const { error } = await sb.from('message_receipts').upsert(payload,{onConflict:'message_id,user_id'});
     if (error) console.warn('Receipt update failed:',error.message);
@@ -140,7 +142,7 @@
     const online = Object.values(state).flat().filter(p => p.user_id && p.user_id !== user?.id);
     const unique = [...new Set(online.map(p => p.user_id))];
     const names = [...new Set(online.map(p => p.display_name).filter(Boolean))];
-    const typing = [...new Set(online.filter(p => p.typing).map(p => p.display_name || 'Someone'))];
+    const typing = [...new Set([...remoteTyping.values()])];
     const base = activeConversation?.kind === 'channel' ? 'Channel' : activeConversation?.kind === 'group' ? 'Group conversation' : 'Direct message';
     small.textContent = typing.length ? typing.join(', ') + (typing.length === 1 ? ' is typing…' : ' are typing…') : unique.length ? names.slice(0,3).join(', ') + (unique.length > 3 ? ' +' + (unique.length-3) : '') + ' online' : base + ' · You are here';
     const indicator = $('#omniTypingIndicator');
@@ -510,6 +512,8 @@
           const parent = m.reply_to ? await sb.from('messages').select('id,body').eq('id',m.reply_to).maybeSingle() : null;
           if (parent?.data) messageCache.set(parent.data.id,parent.data);
           renderMessage(m, name);
+          if (m.sender_id !== user.id && document.visibilityState === 'visible') recordReceipts([m],true);
+          else if (m.sender_id !== user.id) recordReceipts([m],false);
         } else if (payload.eventType === 'UPDATE') {
           const m = payload.new;
           const old = messageBox.querySelector('[data-message-id="' + m.id + '"]');
@@ -541,11 +545,13 @@
       })
       .on('presence',{event:'sync'},updatePresenceLabel)
       .on('broadcast',{event:'typing'},payload=>{
-        const indicator=$('#omniTypingIndicator');
-        if(!indicator || payload.payload?.user_id===user.id) return;
-        const state=realtime.presenceState();
-        const typing=[...new Set(Object.values(state).flat().filter(p=>p.typing && p.user_id!==user.id).map(p=>p.display_name||'Someone'))];
-        indicator.textContent=typing.length?typing.join(', ')+' is typing…':'';
+        const info=payload.payload || {};
+        if(!info.user_id || info.user_id===user.id) return;
+        if(info.typing) {
+          remoteTyping.set(info.user_id,info.display_name || 'Someone');
+          setTimeout(()=>{remoteTyping.delete(info.user_id);updatePresenceLabel();},2600);
+        } else remoteTyping.delete(info.user_id);
+        updatePresenceLabel();
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_attachments' }, payload => {
         const messageId = payload.new?.message_id;
