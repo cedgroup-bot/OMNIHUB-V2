@@ -116,3 +116,13 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Feed reads are limited to the signed-in user and accounts they actively follow. Private-account posts require an accepted follow.
 - New feed tables are granted only to authenticated users; RLS remains the row-level boundary.
 - Browser-based multi-account testing and live-device validation remain pending.
+
+## Search & Discovery — Build 011
+
+- Added a Discover view and navigation on desktop and mobile.
+- Global search now opens live results for matching profiles and visible posts; supports @username searches and #hashtag queries.
+- Added People, Posts, and Topics filters, live follow actions (including private-account follow requests), and suggested accounts that the current user does not already follow.
+- Added trending hashtag summaries calculated from the most recent seven days of posts visible to the signed-in user; refreshed on sign-in and discover session initialization.
+- Replaced static sidebar trends and demo follow suggestions with live database-backed sections.
+- Uses existing profiles, posts, and user_follows tables and their existing RLS policies; no additional database tables or permissions were required.
+- Search and recommendation behavior requires a signed-in account. Multi-account, browser, and device testing remain pending.
