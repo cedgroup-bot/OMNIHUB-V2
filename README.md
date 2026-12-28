@@ -54,6 +54,15 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Browser push is not yet enabled; service worker, VAPID secrets, sender function, and real device delivery remain pending.
 - End-to-end multi-account notification testing remains pending.
 
+## Social connections & follow system — Build 009
+
+- Added a user follow graph with accepted follows and pending private-account requests.
+- Private account owners can approve or decline incoming follow requests; follow request status is enforced server-side.
+- Added follower/following lists, counts, people search, and private-account toggle to the profile view.
+- Follow and follow-request events create notifications and respect the recipient's follow notification preference.
+- Follow edges use RLS to scope reads and writes to the involved accounts; follow status cannot be forged by the browser.
+- Browser-based end-to-end testing with multiple real accounts remains pending.
+
 ## Media & attachments — Build 006
 
 - Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
