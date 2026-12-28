@@ -1,15 +1,32 @@
 # OmniHub
 
-A fresh, responsive social workspace prototype.
+A fresh, responsive social workspace prototype and messaging-platform foundation.
 
-## Current build
+## Current frontend
 
-- Feed, story creation, post publishing, likes, comments, and share action.
-- Chats with selectable conversations and locally saved message history.
-- Inbox navigation and creator profile editing.
-- Follow/unfollow state.
-- Responsive desktop and mobile navigation.
-- Local browser persistence using `localStorage`.
+- Responsive Feed, Chats, Inbox, and Profile views.
+- Demo post publishing, likes, comments, stories, profile editing, and follow state.
+- Demo chat interactions currently remain browser-local; the chat UI has **not yet been switched to live accounts or cross-device messaging**.
+
+## Supabase backend foundation
+
+Connected project: **OmniHub v2** (`qpnxgyqeswgqgdrqhpqz`).
+
+The initial chat backend has been provisioned with:
+- User profiles.
+- Direct, group, and channel conversation records.
+- Conversation membership and roles.
+- Persistent messages with reply/forward references, edit/delete/pin timestamps, and message types.
+- Message reactions and attachment metadata.
+- A private `chat-media` Storage bucket (50 MB per object; approved image, video, audio, PDF, and text MIME types).
+- Row Level Security policies for signed-in users, membership-scoped message access, and private media access.
+- Realtime publication enabled for message inserts/updates/deletes.
+
+The browser client is initialized from `supabase-config.js` using the **publishable** key. This key is designed for browser use; never add a service-role or secret key to frontend files.
+
+## Current limitations
+
+The Supabase schema and client initialization are in place, but the existing chat UI still uses demo/local browser state. Authentication screens, live conversation loading, real-time message delivery, member management, upload flows, calls, and end-to-end encryption are not yet implemented. Do not describe the app as a complete Telegram replacement yet.
 
 ## Run locally
 
@@ -20,10 +37,6 @@ python -m http.server 8000
 ```
 
 Then visit http://localhost:8000.
-
-## Important: demo vs production
-
-This build stores demo content in the current browser/device only. It does **not** provide real multi-user accounts, cross-device sync, server-side storage, real-time delivery, push notifications, media hosting, moderation, or end-to-end encryption. Those require a configured backend and security rules. Do not treat the demo chat as private or encrypted.
 
 ## Source of truth
 
