@@ -153,7 +153,7 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added membership lifecycle: public communities activate joins immediately; private communities create pending requests that owners/admins can approve or decline.
 - Added owner, admin, moderator, and member roles with database-enforced role assignment boundaries. Only owners can assign/remove admins; admins can manage moderators and members.
 - Added community discussion posts with author editing/deletion and moderator/admin moderation.
-- Added RLS to all three community tables, authenticated-only Data API grants, supporting indexes, and Supabase Realtime publication entries.
+- Added RLS to all three community tables, minimum authenticated CRUD grants (revoking inherited anon/public and TRUNCATE privileges), supporting indexes, and Supabase Realtime publication entries.
 - Added the Communities desktop/mobile navigation view, searchable community list, creation flow, community discussion feed, member roster, membership requests, role controls, join/leave actions, and live refresh.
 - Private community details and discussions remain visible only to members; pending applicants can see their own requested community state.
 - Multi-account browser/device validation remains pending because this project currently has no populated profiles or community test accounts.
