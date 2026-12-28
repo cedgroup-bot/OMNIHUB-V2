@@ -58,7 +58,7 @@ A new social and messaging platform foundation. The sole source of truth is this
 
 - Added a user follow graph with accepted follows and pending private-account requests.
 - Private account owners can approve or decline incoming follow requests; follow request status is enforced server-side.
-- Added follower/following lists, counts, people search, and private-account toggle to the profile view.
+- Added follower/following lists, live profile counts, people search, and private-account toggle to the profile view. Static suggested-person Follow buttons now route into authenticated profile search instead of changing only local demo state.
 - Follow and follow-request events create notifications and respect the recipient's follow notification preference.
 - Follow edges use RLS to scope reads and writes to the involved accounts; follow status cannot be forged by the browser.
 - Browser-based end-to-end testing with multiple real accounts remains pending.
