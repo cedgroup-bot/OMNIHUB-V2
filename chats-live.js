@@ -955,6 +955,19 @@
       row.append(reject);target.append(row);
     }
   }
+
+  document.addEventListener('click',event=>{
+    const demoFollow=event.target.closest('.friend .follow');
+    if(!demoFollow)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!user)return say('Sign in to follow members.');
+    const friendName=demoFollow.closest('.friend')?.querySelector('b')?.textContent||'';
+    document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='profile'));
+    document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='profile'));
+    const title=$('#pageTitle');if(title)title.textContent='Profile';
+    $('#omniPeopleSearch').value=friendName;
+    searchSocialPeople();
+  },true);
   $('#omniSearchPeople')?.addEventListener('click',searchSocialPeople);
   $('#omniPeopleSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter')searchSocialPeople();});
   $('#omniFollowersButton')?.addEventListener('click',()=>loadSocialList('followers'));
