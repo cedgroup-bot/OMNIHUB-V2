@@ -26,7 +26,7 @@
   list.addEventListener('click',async e=>{
     const b=e.target.closest('[data-notification-open]');if(!b)return;
     const n=rows.find(x=>x.id===b.dataset.notificationOpen);if(!n)return;
-    try{if(!n.read_at)await markRead(n.id);if(n.target_path==='marketplace')window.showView?.('marketplace');}catch(err){toast(err.message||'Could not open notification.');}
+    try{if(!n.read_at)await markRead(n.id);}catch(err){toast(err.message||'Could not open notification.');}
   });
   function connect(){
     if(channel)sb.removeChannel(channel);
