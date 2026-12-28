@@ -32,13 +32,22 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Database trigger validates that reply targets belong to the same conversation and that a forwarded source is visible to the current user.
 - Reactions are included in the Supabase Realtime publication.
 
+## Media & attachments — Build 006
+
+- Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
+- Multiple attachments per message, image previews, native video/audio playback, and signed private downloads.
+- Per-file 50 MB limit and up to 10 attachments per message.
+- Attachment objects use conversation/user/message paths in the private `chat-media` bucket; metadata is stored in `message_attachments`.
+- Upload failures clean up uploaded objects and the pending message record.
+- The frontend never uses a service-role or secret key.
+
 ## Backend
 
 Supabase project: `qpnxgyqeswgqgdrqhpqz`.
 
 The database includes profiles, conversations, conversation membership and roles, messages, reactions, attachment metadata, and a private `chat-media` Storage bucket. The frontend uses the Supabase publishable key from `supabase-config.js`. Never put a service-role or secret key in browser code.
 
-Channels created in this build are **private/invite-only**. Public channel discovery, join links, granular admin role promotion, media upload UI, push notifications, voice/video calls, and end-to-end encryption are not implemented yet.
+Channels created in this build are **private/invite-only**. Public channel discovery, join links, granular admin role promotion, push notifications, voice/video calls, and end-to-end encryption are not implemented yet.
 
 ## Run locally
 
@@ -52,7 +61,7 @@ Then open http://localhost:8000.
 
 ## Verification status
 
-- JavaScript syntax validation passed for `chats-live.js`.
+- JavaScript syntax validation passed for `chats-live.js` after Build 005; Build 006 media changes are pending validation.
 - Supabase security checks returned no findings after the message tools changes.
 - Message-reference validation trigger was inspected after deployment.
 - Realtime publication was queried and includes both `messages` and `message_reactions`.
