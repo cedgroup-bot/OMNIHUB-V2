@@ -13,10 +13,13 @@
       sb.from('marketplace_categories').select('id,name,slug').order('sort_order'),
       sb.from('marketplace_products').select('id,seller_id,category_id,title,description,price,currency,condition,location,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100),
       sb.from('marketplace_favorites').select('product_id').eq('user_id',user.id),
-      sb.from('marketplace_stores').select('seller_id,store_name,slug,description,location')
+      sb.from('marketplace_stores').select('seller_id,store_name,slug,description,location'),
+      sb.from('marketplace_moderators').select('user_id').eq('user_id',user.id).maybeSingle()
     ]);
-    for(const r of [c,p,f,s])if(r.error)throw r.error;
+    for(const r of [c,p,f,s,m])if(r.error)throw r.error;
+    isModerator=!!m.data;reports=[];if(isModerator){const rr=await sb.from('marketplace_reports').select('id,product_id,seller_id,reason,details,status,created_at').order('created_at',{ascending:false}).limit(100);if(rr.error)throw rr.error;reports=rr.data||[];}
     categories=c.data||[];products=p.data||[];favorites=new Set((f.data||[]).map(x=>x.product_id));stores=new Map((s.data||[]).map(x=>[x.seller_id,x]));
+    let modTab=root.querySelector('[data-market-tab="moderation"]');if(isModerator&&!modTab){modTab=document.createElement('button');modTab.type='button';modTab.dataset.marketTab='moderation';modTab.textContent='Moderation';root.querySelector('.omni-market-tabs').appendChild(modTab);}if(!isModerator&&modTab)modTab.remove();
     category.innerHTML='<option value="">All categories</option>'+categories.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
     await loadImages();render();if(selected&&products.some(x=>x.id===selected))await openProduct(selected);else if(products.length)await openProduct(products[0].id);else detail.innerHTML='<div class="empty-state">No active listings yet. Be the first to open a storefront and list a product.</div>';
     count.textContent=products.length+' listings';
@@ -36,6 +39,7 @@
     return rows;
   }
   function render(){
+    if(activeTab==='moderation'){count.textContent=reports.length+' reports';detail.innerHTML='<div class="empty-state">Select a report to review it in the queue.</div>';list.innerHTML=reports.length?reports.map(r=>'<article class="omni-market-card"><div class="omni-market-card-body"><b>'+esc(r.reason)+'</b><small>Report '+esc(r.id.slice(0,8))+' · '+esc(r.status)+'</small><p>'+esc(r.details||'No additional details.')+'</p><small>Product: '+esc(r.product_id||'Seller report')+'</small><div class="omni-market-card-actions"><button type="button" data-market-review="'+r.id+'" data-market-review-status="reviewing">Review</button><button type="button" data-market-review="'+r.id+'" data-market-review-status="resolved">Resolve</button><button type="button" data-market-review="'+r.id+'" data-market-review-status="dismissed">Dismiss</button></div></div></article>').join(''):'<div class="empty-state">No reports waiting for review.</div>';return;}
     const rows=filtered();count.textContent=rows.length+' listings';
     list.innerHTML=rows.length?rows.map(p=>{const img=images.get(p.id)?.[0]?.url,store=stores.get(p.seller_id);return '<article class="omni-market-card" data-market-card="'+p.id+'"><button class="omni-market-image" data-market-open="'+p.id+'">'+(img?'<img src="'+esc(img)+'" alt="">':'<span>◇</span>')+'</button><div class="omni-market-card-body"><div class="omni-market-card-title">'+esc(p.title)+'</div><b class="omni-market-price">'+money(p.price,p.currency)+'</b><small>'+esc(store?.store_name||'Seller')+' · '+esc(p.location||'Location not set')+'</small><div class="omni-market-card-actions"><button type="button" data-market-open="'+p.id+'">View listing</button><button type="button" data-market-fav="'+p.id+'" aria-label="Toggle favorite">'+(favorites.has(p.id)?'♥':'♡')+'</button></div></div></article>';}).join(''):'<div class="empty-state">No listings match these filters.</div>';
   }
