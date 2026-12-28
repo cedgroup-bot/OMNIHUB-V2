@@ -1,7 +1,7 @@
 (() => {
   const sb=window.omniSupabase,root=document.getElementById('marketplace');if(!sb||!root)return;
   const $=id=>document.getElementById(id),list=$('omniMarketList'),detail=$('omniMarketDetail'),search=$('omniMarketSearch'),category=$('omniMarketCategory'),sort=$('omniMarketSort'),count=$('omniMarketCount');
-  let user=null,products=[],categories=[],favorites=new Set(),stores=new Map(),images=new Map(),channel=null,activeTab='browse',selected=null;
+  let user=null,products=[],categories=[],favorites=new Set(),stores=new Map(),images=new Map(),channel=null,activeTab='browse',selected=null,isModerator=false,reports=[];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const toast=m=>window.toast?.(m);
   const money=(v,c='PHP')=>new Intl.NumberFormat('en-PH',{style:'currency',currency:c,maximumFractionDigits:2}).format(Number(v||0));
@@ -9,7 +9,7 @@
   const close=()=>$('modalBackdrop').classList.remove('open');
   async function load(){
     if(!user){products=[];favorites.clear();list.innerHTML='<div class="empty-state">Sign in to browse the marketplace.</div>';detail.innerHTML='<div class="empty-state">Sign in to view listings, save favorites, and contact sellers.</div>';count.textContent='Sign in required';return;}
-    const [c,p,f,s]=await Promise.all([
+    const [c,p,f,s,m]=await Promise.all([
       sb.from('marketplace_categories').select('id,name,slug').order('sort_order'),
       sb.from('marketplace_products').select('id,seller_id,category_id,title,description,price,currency,condition,location,status,created_at').eq('status','active').order('created_at',{ascending:false}).limit(100),
       sb.from('marketplace_favorites').select('product_id').eq('user_id',user.id),
@@ -63,7 +63,7 @@
   function report(id){modal('Report listing','<label>Reason</label><select id="marketReportReason"><option value="prohibited">Prohibited item</option><option value="misleading">Misleading listing</option><option value="counterfeit">Counterfeit item</option><option value="spam">Spam</option><option value="harassment">Harassment</option><option value="other">Other</option></select><label>Details</label><textarea id="marketReportDetails" maxlength="2000" placeholder="Tell moderators what happened."></textarea>','Submit report',async()=>{const r=await sb.from('marketplace_reports').insert({reporter_id:user.id,product_id:id,reason:$('marketReportReason').value,details:$('marketReportDetails').value.trim()});if(r.error)throw r.error;close();toast('Report submitted for review.');});}
   async function toggleFavorite(id){if(favorites.has(id)){const r=await sb.from('marketplace_favorites').delete().eq('user_id',user.id).eq('product_id',id);if(r.error)throw r.error;favorites.delete(id);}else{const p=products.find(x=>x.id===id);if(p?.seller_id===user.id)throw new Error('You cannot favorite your own listing.');const r=await sb.from('marketplace_favorites').insert({user_id:user.id,product_id:id});if(r.error)throw r.error;favorites.add(id);}render();if(selected===id)await openProduct(id);}
   root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
-    if(b.dataset.marketTab){activeTab=b.dataset.marketTab;root.querySelectorAll('[data-market-tab]').forEach(x=>x.classList.toggle('active',x===b));render();return;}
+    if(b.dataset.marketTab){activeTab=b.dataset.marketTab;root.querySelectorAll('[data-market-tab]').forEach(x=>x.classList.toggle('active',x===b));render();return;}\n    if(b.dataset.marketReview){const rr=await sb.from('marketplace_reports').update({status:b.dataset.marketReviewStatus}).eq('id',b.dataset.marketReview);if(rr.error)throw rr.error;toast('Report updated.');await load();if(isModerator){activeTab='moderation';root.querySelectorAll('[data-market-tab]').forEach(x=>x.classList.toggle('active',x.dataset.marketTab==='moderation'));render();}return;}
     if(b.dataset.marketOpen){await openProduct(b.dataset.marketOpen);return;}
     if(b.dataset.marketFav){await toggleFavorite(b.dataset.marketFav);return;}
     if(b.dataset.marketInquire){inquire(b.dataset.marketInquire);return;}
@@ -72,7 +72,7 @@
     if(b.dataset.marketStatus){const r=await sb.from('marketplace_products').update({status:'sold'}).eq('id',b.dataset.marketStatus);if(r.error)throw r.error;toast('Listing marked sold.');await load();return;}
     if(b.dataset.marketGallery!==undefined){detail.querySelectorAll('[data-market-gallery]').forEach(x=>x.classList.toggle('selected',x===b));return;}
   }catch(err){toast(err.message||'Marketplace action failed.');}});
-  $('omniMarketCreate')?.addEventListener('click',()=>ensureStore().then(()=>createProduct()).catch(e=>toast(e.message)));
+  $('omniMarketCreate')?.addEventListener('click',()=>createProduct());
   $('omniMarketStore')?.addEventListener('click',()=>ensureStore().catch(e=>toast(e.message)));
   $('omniMarketSearch')?.addEventListener('input',render);$('omniMarketCategory')?.addEventListener('change',render);$('omniMarketSort')?.addEventListener('change',render);
   function connect(){if(channel)sb.removeChannel(channel);channel=sb.channel('omni-marketplace').on('postgres_changes',{event:'*',schema:'public',table:'marketplace_products'},()=>load().catch(e=>toast(e.message))).on('postgres_changes',{event:'*',schema:'public',table:'marketplace_favorites',filter:'user_id=eq.'+user.id},()=>load().catch(e=>toast(e.message))).on('postgres_changes',{event:'*',schema:'public',table:'marketplace_inquiries',filter:'seller_id=eq.'+user.id},()=>toast('You have a marketplace inquiry.')).subscribe();}
