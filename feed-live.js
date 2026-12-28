@@ -256,13 +256,150 @@
   async function syncSession(session) {
     user=session?.user||null;
     if(channel){await sb.removeChannel(channel);channel=null;}
-    if(user){await refresh();startRealtime();}
+    if(user){await refresh();startRealtime();loadDiscoverPeople().catch(e=>toast(e.message||'Could not load suggestions.'));loadTrendingTopics().catch(e=>toast(e.message||'Could not load trending topics.'));}
     else {
       cursor=null;hasMore=false;posts=[];
       list.innerHTML='<div class="empty-state">Sign in to see posts from the people you follow.</div>';
       if(more){more.disabled=true;more.textContent='Load more';}
     }
   }
+
+
+  let discoverTab='all';
+  let trendingTopics=[];
+  const discoverResults=document.getElementById('omniDiscoverResults');
+  const discoverPeople=document.getElementById('omniDiscoverPeople');
+  const discoverTrends=document.getElementById('omniDiscoverTrends');
+  const sidebarPeople=document.getElementById('omniSidebarPeople');
+  const sidebarTrends=document.getElementById('omniSidebarTrends');
+
+  function extractTopics(text) {
+    return (String(text||'').match(/#[\p{L}\p{N}_]{2,30}/gu)||[]).map(x=>x.toLowerCase());
+  }
+  function renderTopics(target, topics) {
+    if(!target)return;
+    target.innerHTML=topics.length?topics.map(t=>'<div class="omni-topic" data-topic="'+esc(t.tag)+'"><b>'+esc(t.tag)+'</b><small>'+Number(t.count).toLocaleString()+' posts · 7 days</small></div>').join(''):'<div class="empty-state">No trending hashtags yet. Add a #hashtag to a post to start a topic.</div>';
+  }
+  async function loadTrendingTopics() {
+    if(!user)return;
+    const since=new Date(Date.now()-7*86400000).toISOString();
+    const {data,error}=await sb.from('posts').select('body,created_at').gte('created_at',since).order('created_at',{ascending:false}).limit(300);
+    if(error)throw error;
+    const counts=new Map();
+    (data||[]).forEach(p=>extractTopics(p.body).forEach(tag=>counts.set(tag,(counts.get(tag)||0)+1)));
+    trendingTopics=[...counts.entries()].map(([tag,count])=>({tag,count})).sort((a,b)=>b.count-a.count||a.tag.localeCompare(b.tag)).slice(0,12);
+    renderTopics(discoverTrends,trendingTopics);
+    renderTopics(sidebarTrends,trendingTopics.slice(0,5));
+  }
+  function personMarkup(p, compact=false) {
+    const name=p.display_name||p.username||'OmniHub user';
+    return '<div class="omni-discover-person"><div class="avatar">'+esc(initials(name))+'</div><div class="meta"><b>'+esc(name)+'</b><small>'+esc(p.username?'@'+p.username:'OmniHub member')+(p.is_private?' · Private':'')+'</small></div><button class="follow" data-discover-follow="'+esc(p.id)+'">'+(p.followStatus==='accepted'?'Following':p.followStatus==='pending'?'Requested':'Follow')+'</button></div>';
+  }
+  async function loadDiscoverPeople() {
+    if(!user)return;
+    if(discoverPeople)discoverPeople.innerHTML='<div class="empty-state">Finding people…</div>';
+    const [{data:profiles,error:profileError},{data:edges,error:edgeError}]=await Promise.all([
+      sb.from('profiles').select('id,username,display_name,avatar_url,is_private,created_at').neq('id',user.id).order('created_at',{ascending:false}).limit(40),
+      sb.from('user_follows').select('following_id,status').eq('follower_id',user.id)
+    ]);
+    if(profileError)throw profileError;if(edgeError)throw edgeError;
+    const status=new Map((edges||[]).map(e=>[e.following_id,e.status]));
+    const people=(profiles||[]).filter(p=>!status.has(p.id)).slice(0,12);
+    const markup=people.length?people.map(p=>personMarkup(p,true)).join(''):'<div class="empty-state">No new people to suggest right now.</div>';
+    if(discoverPeople)discoverPeople.innerHTML=markup;
+    if(sidebarPeople)sidebarPeople.innerHTML=people.slice(0,4).map(p=>personMarkup(p,true)).join('')||'<div class="muted tiny">No suggestions yet.</div>';
+  }
+  async function searchDiscover(raw) {
+    if(!user)return toast('Sign in to search OmniHub.');
+    const q=String(raw||'').trim().replace(/[%_,()]/g,' ').slice(0,80);
+    if(!q)return toast('Enter a name, post keyword, or hashtag.');
+    if(discoverResults)discoverResults.innerHTML='<div class="empty-state">Searching…</div>';
+    const wantsTopic=q.startsWith('#');
+    const term=wantsTopic?q.slice(1):q;
+    const tab=wantsTopic?'topics':discoverTab;
+    const safeTerm=term.replace(/[%_,()]/g,' ').trim();
+    try {
+      let people=[], foundPosts=[];
+      if(tab==='all'||tab==='people') {
+        const [byName,byHandle]=await Promise.all([
+          sb.from('profiles').select('id,username,display_name,avatar_url,is_private').ilike('display_name','%'+safeTerm+'%').neq('id',user.id).limit(15),
+          sb.from('profiles').select('id,username,display_name,avatar_url,is_private').ilike('username','%'+safeTerm.replace(/^@/,'')+'%').neq('id',user.id).limit(15)
+        ]);
+        if(byName.error)throw byName.error;if(byHandle.error)throw byHandle.error;
+        const seen=new Set();people=[...(byName.data||[]),...(byHandle.data||[])].filter(p=>!seen.has(p.id)&&seen.add(p.id));
+        const {data:edges,error}=await sb.from('user_follows').select('following_id,status').eq('follower_id',user.id);
+        if(error)throw error;
+        const statuses=new Map((edges||[]).map(e=>[e.following_id,e.status]));
+        people=people.map(p=>({...p,followStatus:statuses.get(p.id)}));
+      }
+      if(tab==='all'||tab==='posts'||tab==='topics') {
+        const pattern=wantsTopic?'%#'+safeTerm.replace(/^#/,'')+'%':'%'+safeTerm+'%';
+        const {data,error}=await sb.from('posts').select('id,author_id,body,image_url,repost_of,created_at').ilike('body',pattern).order('created_at',{ascending:false}).limit(30);
+        if(error)throw error;
+        const rows=data||[];
+        const authorIds=[...new Set(rows.map(p=>p.author_id))];
+        const {data:authors,error:authorError}=authorIds.length?await sb.from('profiles').select('id,username,display_name').in('id',authorIds):{data:[],error:null};
+        if(authorError)throw authorError;
+        const authorMap=new Map((authors||[]).map(p=>[p.id,p]));
+        foundPosts=rows.map(p=>({...p,author:authorMap.get(p.author_id)||{}}));
+      }
+      const pieces=[];
+      if((tab==='all'||tab==='people')&&people.length)pieces.push('<h3>People</h3>'+people.map(p=>personMarkup(p)).join(''));
+      else if(tab==='people'||tab==='all')pieces.push('<div class="empty-state">No matching people found.</div>');
+      if((tab==='all'||tab==='posts'||tab==='topics')&&foundPosts.length)pieces.push('<h3>Posts</h3>'+foundPosts.map(p=>'<div class="omni-discover-result"><b>'+esc(p.author.display_name||p.author.username||'OmniHub user')+'</b><small> · '+esc(timeAgo(p.created_at))+'</small><p>'+esc(p.body||'')+'</p>'+(safeImage(p.image_url)?'<img class="omni-post-image" src="'+esc(safeImage(p.image_url))+'" alt="Post image" loading="lazy">':'')+'</div>').join(''));
+      else if(tab==='posts'||tab==='topics'||tab==='all')pieces.push('<div class="empty-state">No matching posts found.</div>');
+      if(tab==='topics') {
+        const topics=trendingTopics.filter(t=>t.tag.includes('#'+safeTerm.replace(/^#/,'').toLowerCase()));
+        pieces.push('<h3>Trending topics</h3>'+ (topics.length?topics.map(t=>'<div class="omni-topic" data-topic="'+esc(t.tag)+'"><b>'+esc(t.tag)+'</b><small>'+t.count+' posts this week</small></div>').join(''):'<div class="empty-state">No matching trending topics yet.</div>'));
+      }
+      if(discoverResults)discoverResults.innerHTML=pieces.join('')||'<div class="empty-state">No results found.</div>';
+    } catch(error) {
+      if(discoverResults)discoverResults.innerHTML='<div class="empty-state">Search failed. '+esc(error.message||'Please try again.')+'</div>';
+    }
+  }
+  async function followDiscovered(id, button) {
+    if(!user)return toast('Sign in to follow people.');
+    button.disabled=true;
+    try {
+      const {error}=await sb.from('user_follows').insert({follower_id:user.id,following_id:id});
+      if(error&&error.code!=='23505')throw error;
+      button.textContent='Requested';button.disabled=false;
+      toast('Follow request sent.');await loadDiscoverPeople();
+    } catch(error) {button.disabled=false;toast(error.message||'Could not follow this account.');}
+  }
+  const discoverQuery=document.getElementById('omniDiscoverQuery');
+  document.getElementById('omniDiscoverSubmit')?.addEventListener('click',()=>searchDiscover(discoverQuery?.value));
+  discoverQuery?.addEventListener('keydown',e=>{if(e.key==='Enter')searchDiscover(discoverQuery.value);});
+  document.getElementById('omniRefreshDiscover')?.addEventListener('click',()=>loadDiscoverPeople().catch(e=>toast(e.message)));
+  document.querySelectorAll('[data-discover-tab]').forEach(b=>b.addEventListener('click',()=>{
+    discoverTab=b.dataset.discoverTab;
+    document.querySelectorAll('[data-discover-tab]').forEach(x=>x.classList.toggle('active',x===b));
+    if(discoverQuery?.value.trim())searchDiscover(discoverQuery.value);
+  }));
+  document.addEventListener('click',e=>{
+    const follow=e.target.closest('[data-discover-follow]');
+    if(follow){e.preventDefault();followDiscovered(follow.dataset.discoverFollow,follow);return;}
+    const topic=e.target.closest('[data-topic]');
+    if(topic){
+      const tag=topic.dataset.topic;
+      document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='discover'));
+      document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='discover'));
+      const title=document.getElementById('pageTitle');if(title)title.textContent='Discover';
+      if(discoverQuery){discoverQuery.value=tag;discoverTab='topics';document.querySelectorAll('[data-discover-tab]').forEach(x=>x.classList.toggle('active',x.dataset.discoverTab==='topics'));searchDiscover(tag);}
+    }
+  });
+  document.getElementById('globalSearch')?.addEventListener('keydown',e=>{
+    if(e.key!=='Enter')return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const query=e.target.value.trim();
+    document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='discover'));
+    document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view==='discover'));
+    const title=document.getElementById('pageTitle');if(title)title.textContent='Discover';
+    if(discoverQuery)discoverQuery.value=query;
+    discoverTab=query.startsWith('#')?'topics':'all';
+    document.querySelectorAll('[data-discover-tab]').forEach(x=>x.classList.toggle('active',x.dataset.discoverTab===discoverTab));
+    searchDiscover(query);
+  },true);
 
   sb.auth.onAuthStateChange((_event,session)=>setTimeout(()=>syncSession(session),0));
   sb.auth.getSession().then(({data})=>syncSession(data.session));
