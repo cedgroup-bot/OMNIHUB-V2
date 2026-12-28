@@ -263,6 +263,20 @@
       return (p?.display_name || 'Member') + ' · @' + (p?.username || 'unknown') + ' · ' + m.role;
     });
     alert((conversation.displayTitle || 'Conversation') + '\\n\\n' + lines.join('\\n'));
+    if (['owner','admin'].includes(conversation.role)) {
+      const removeName = prompt('Remove a member by username? Leave blank to keep everyone:');
+      if (removeName?.trim()) {
+        const target = profiles.find(p => p.username?.toLowerCase() === removeName.trim().replace(/^@/,'').toLowerCase());
+        if (!target) return say('That username is not in this conversation.');
+        const member = (data || []).find(m => m.user_id === target.id);
+        if (!member) return say('That user is not a member.');
+        if (member.role === 'owner') return say('The owner cannot be removed here.');
+        const removed = await sb.from('conversation_members').delete().eq('conversation_id',conversation.id).eq('user_id',target.id);
+        if (removed.error) return say(removed.error.message);
+        say('Member removed.');
+        await loadConversations();
+      }
+    }
   }
 
   async function addMembers(conversation) {
