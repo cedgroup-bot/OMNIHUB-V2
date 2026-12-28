@@ -188,24 +188,24 @@
       const body = prompt('Edit your message:', message.body);
       if (body === null || !body.trim()) return;
       const { error } = await sb.from('messages').update({body:body.trim().slice(0,20000),edited_at:new Date().toISOString()}).eq('id',message.id);
-      if (error) say(error.message); else say('Message edited.');
+      if (error) say(error.message); else { say('Message edited.'); await showConversation(activeConversation); }
       return;
     }
     if (action === 'delete') {
       if (message.sender_id !== user.id || message.deleted_at) return;
       if (!confirm('Delete this message for everyone?')) return;
       const { error } = await sb.from('messages').update({body:'',deleted_at:new Date().toISOString()}).eq('id',message.id);
-      if (error) say(error.message); else say('Message deleted.');
+      if (error) say(error.message); else { say('Message deleted.'); await showConversation(activeConversation); }
       return;
     }
     if (action === 'pin') {
       if (message.sender_id !== user.id) return;
       const { error } = await sb.from('messages').update({pinned_at:message.pinned_at ? null : new Date().toISOString()}).eq('id',message.id);
-      if (error) say(error.message); else say(message.pinned_at ? 'Message unpinned.' : 'Message pinned.');
+      if (error) say(error.message); else { say(message.pinned_at ? 'Message unpinned.' : 'Message pinned.'); await showConversation(activeConversation); }
       return;
     }
     if (action === 'forward') {
-      const targets = conversations.filter(c => c.id !== activeConversation.id);
+      const targets = conversations.filter(c => c.id !== activeConversation.id && (c.kind !== 'channel' || ['owner','admin'].includes(c.role)));
       if (!targets.length) return say('Create another conversation before forwarding.');
       const choices = targets.map((c,i) => (i+1) + '. ' + c.displayTitle + ' (' + c.kind + ')').join('\n');
       const choice = Number(prompt('Forward to which conversation? Enter its number:\n' + choices));
