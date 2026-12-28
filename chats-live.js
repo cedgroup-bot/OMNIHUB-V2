@@ -124,13 +124,21 @@
   }
 
   async function renderMessageAttachments(messageId, container) {
-    if (!container || container.dataset.loading === 'true') return;
+    if (!container) return;
+    if (container.dataset.loading === 'true') {
+      container.dataset.refresh = 'true';
+      return;
+    }
     container.dataset.loading = 'true';
     const { data, error } = await sb.from('message_attachments')
       .select('id,bucket_id,object_path,file_name,mime_type,byte_size')
       .eq('message_id', messageId)
       .order('created_at', { ascending: true });
     container.dataset.loading = 'false';
+    if (container.dataset.refresh === 'true') {
+      delete container.dataset.refresh;
+      return renderMessageAttachments(messageId, container);
+    }
     if (error) { container.textContent = 'Attachments could not be loaded.'; return; }
     await renderAttachmentRows(data || [], container);
   }
@@ -142,7 +150,7 @@
     return (size / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  function renderMessage(message, senderName, reactions = []) {
+  function renderMessage(message, senderName, reactions = [], attachmentsData = null) {
     if (knownMessages.has(message.id)) return;
     knownMessages.add(message.id);
     messageCache.set(message.id, message);
@@ -170,7 +178,8 @@
       const attachments = document.createElement('div');
       attachments.className = 'omni-attachments';
       el.appendChild(attachments);
-      renderMessageAttachments(message.id, attachments);
+      if (Array.isArray(attachmentsData)) renderAttachmentRows(attachmentsData, attachments);
+      else renderMessageAttachments(message.id, attachments);
     }
     const meta = document.createElement('span');
     meta.className = 'live-bubble-meta';
@@ -353,12 +362,7 @@
       if (!attachmentsByMessage.has(a.message_id)) attachmentsByMessage.set(a.message_id, []);
       attachmentsByMessage.get(a.message_id).push(a);
     });
-    (data || []).forEach(m => renderMessage(m, profiles[m.sender_id], reactionRows.filter(r => r.message_id === m.id)));
-    attachmentsByMessage.forEach((rows, messageId) => {
-      const bubble = messageBox.querySelector('[data-message-id="' + messageId + '"]');
-      const target = bubble?.querySelector('.omni-attachments');
-      if (target) renderAttachmentRows(rows, target);
-    });
+    (data || []).forEach(m => renderMessage(m, profiles[m.sender_id], reactionRows.filter(r => r.message_id === m.id), attachmentsByMessage.get(m.id) || []));
     if (!data?.length) setChatPlaceholder('This conversation is ready. Send the first message.');
     realtime = sb.channel('omni-chat-' + conversation.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversation.id }, async payload => {
@@ -689,7 +693,7 @@
           const file = files[i];
           const mime = normalizedMime(file);
           const path = activeConversation.id + '/' + user.id + '/' + message.id + '/' +
-            (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + i) + '-' + safeFileName(file.name);
+            (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + '-' + i) + '-' + safeFileName(file.name);
           say('Uploading ' + (i + 1) + ' of ' + files.length + ': ' + file.name);
           const upload = await sb.storage.from(MEDIA_BUCKET).upload(path, file, {
             cacheControl: '3600', upsert: false, contentType: mime
