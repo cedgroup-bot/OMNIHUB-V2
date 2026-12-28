@@ -69,7 +69,7 @@
     if(postsRes.error)throw postsRes.error;
     if(rosterRes.error)throw rosterRes.error;
     const posts=postsRes.data||[], roster=rosterRes.data||[];
-    const ids=[...new Set([...posts.map(p=>p.author_id),...roster.filter(x=>x.status==='active').map(x=>x.user_id)])];
+    const ids=[...new Set([...posts.map(p=>p.author_id),...roster.map(x=>x.user_id)])];
     const pRes=ids.length?await sb.from('profiles').select('id,username,display_name').in('id',ids):{data:[],error:null};
     if(pRes.error)throw pRes.error;
     const people=new Map((pRes.data||[]).map(p=>[p.id,p]));
