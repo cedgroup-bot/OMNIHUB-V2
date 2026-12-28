@@ -81,7 +81,8 @@
     const originalAuthor = original?.author || {};
     const originalName = originalAuthor.display_name || originalAuthor.username || 'Original author';
     const originalImage = safeImage(original?.image_url);
-    const liked = !!post.viewerLiked;
+    const reaction = post.viewerReaction || null;
+    const reactionEmoji = {like:'♥',love:'❤️',laugh:'😂',wow:'😮',sad:'😢',angry:'😡'};
     const repostHeader = post.repost_of ? '<div class="omni-repost-label">↻ Reposted by you</div>' : '';
     const originalBlock = post.repost_of ? (
       '<div class="omni-original"><div class="post-head"><div class="avatar">' + esc(initials(originalName)) +
@@ -100,11 +101,12 @@
       '</b><small>' + esc(handle) + ' · ' + esc(timeAgo(post.created_at)) + '</small></div>' +
       (post.author_id === user.id ? '<button class="dots" data-feed-action="delete" aria-label="Delete post">···</button>' : '') +
       '</div>' + ownContent + originalBlock +
-      '<div class="post-actions"><button class="action ' + (liked ? 'liked' : '') + '" data-feed-action="like" aria-label="Like post">' +
-      (liked ? '♥' : '♡') + '</button><button class="action" data-feed-action="comments" aria-label="Comments">◯</button>' +
+      '<div class="post-actions"><button class="action ' + (reaction ? 'liked' : '') + '" data-feed-action="picker" aria-label="React to post">' +
+      (reaction ? reactionEmoji[reaction] : '♡') + '</button><button class="action" data-feed-action="comments" aria-label="Comments">◯</button>' +
       '<button class="action" data-feed-action="repost" aria-label="Repost">↻</button>' +
       '<button class="action" data-feed-action="share" aria-label="Share">↗</button></div>' +
-      '<div class="post-copy"><b>' + Number(post.likeCount || 0).toLocaleString() + ' likes</b>' +
+      '<div class="omni-reaction-picker" hidden>' + [['like','♥'],['love','❤️'],['laugh','😂'],['wow','😮'],['sad','😢'],['angry','😡']].map(([key,emoji])=>'<button type="button" data-feed-action="react" data-reaction="'+key+'" aria-label="'+key+'">'+emoji+'</button>').join('') + '</div>' +
+      '<div class="post-copy"><b>' + Number(post.likeCount || 0).toLocaleString() + ' reactions</b>' +
       (post.body && !post.repost_of ? '<p>' + esc(name) + ' ' + esc(post.body) + '</p>' : '') +
       '<span class="muted tiny">' + Number(post.commentCount || 0).toLocaleString() + ' comments</span></div></article>';
   }
@@ -136,7 +138,7 @@
         const originalIds = [...new Set(rows.map(x => x.repost_of).filter(Boolean))];
         const [profilesResult, likesResult, originalsResult] = await Promise.all([
           sb.from('profiles').select('id,username,display_name,avatar_url').in('id', [...new Set([...authorIds])]),
-          sb.from('post_likes').select('post_id').eq('user_id',user.id).in('post_id',idsOnPage),
+          sb.from('post_likes').select('post_id,reaction').eq('user_id',user.id).in('post_id',idsOnPage),
           originalIds.length ? sb.from('posts').select('id,author_id,body,image_url,created_at').in('id',originalIds) : Promise.resolve({data:[],error:null})
         ]);
         if (profilesResult.error) throw profilesResult.error;
@@ -149,13 +151,13 @@
         if (originalProfiles.error) throw originalProfiles.error;
         const profileMap = new Map([...(profilesResult.data||[]),...(originalProfiles.data||[])].map(p=>[p.id,p]));
         const originalMap = new Map((originalsResult.data||[]).map(p=>[p.id,{...p,author:profileMap.get(p.author_id)||{}}]));
-        const likedIds = new Set((likesResult.data||[]).map(x=>x.post_id));
+        const viewerReactions = new Map((likesResult.data||[]).map(x=>[x.post_id,x.reaction]));
         const prepared = rows.map(p=>({
           ...p, author:profileMap.get(p.author_id)||{},
           original:originalMap.get(p.repost_of)||null,
           likeCount:p.post_likes?.[0]?.count||0,
           commentCount:p.post_comments?.[0]?.count||0,
-          viewerLiked:likedIds.has(p.id)
+          viewerReaction:viewerReactions.get(p.id)||null
         }));
         prepared.sort((a,b)=>score(b)-score(a));
         posts = reset ? prepared : posts.concat(prepared);
@@ -180,20 +182,37 @@
   }
 
   async function loadComments(postId) {
-    const {data,error}=await sb.from('post_comments').select('id,user_id,body,created_at').eq('post_id',postId).order('created_at',{ascending:true}).limit(100);
+    const {data,error}=await sb.from('post_comments').select('id,user_id,body,created_at,parent_comment_id').eq('post_id',postId).order('created_at',{ascending:true}).limit(150);
     if(error)throw error;
     const rows=data||[];
     const userIds=[...new Set(rows.map(x=>x.user_id))];
     const people=userIds.length?await sb.from('profiles').select('id,username,display_name').in('id',userIds):{data:[],error:null};
     if(people.error)throw people.error;
     const names=new Map((people.data||[]).map(p=>[p.id,p.display_name||p.username||'OmniHub user']));
-    modal('Comments','<div id="omniCommentList">'+(rows.length?rows.map(c=>'<div class="comment-row"><b>'+esc(names.get(c.user_id)||'OmniHub user')+'</b><p>'+esc(c.body)+'</p></div>').join(''):'<div class="empty-state">No comments yet. Be the first.</div>')+'</div><label>Write a comment</label><textarea id="omniNewComment" maxlength="2000" placeholder="Add a comment…"></textarea>','Post comment',async()=>{
+    const children=new Map();
+    rows.filter(c=>c.parent_comment_id).forEach(c=>children.set(c.parent_comment_id,[...(children.get(c.parent_comment_id)||[]),c]));
+    const renderComment=c=>'<div class="comment-row '+(c.parent_comment_id?'omni-comment-reply':'')+'" data-comment-id="'+esc(c.id)+'"><b>'+esc(names.get(c.user_id)||'OmniHub user')+'</b><p>'+esc(c.body)+'</p>'+(c.parent_comment_id?'':'<button type="button" class="omni-reply-link" data-comment-reply="'+esc(c.id)+'">Reply</button>')+'</div>';
+    const roots=rows.filter(c=>!c.parent_comment_id);
+    let parentId=null;
+    modal('Comments','<div id="omniCommentList">'+(roots.length?roots.map(c=>renderComment(c)+(children.get(c.id)||[]).map(renderComment).join('')).join(''):'<div class="empty-state">No comments yet. Be the first.</div>')+'</div><div id="omniReplyingTo" class="omni-replying-to" hidden></div><label>Write a comment</label><textarea id="omniNewComment" maxlength="2000" placeholder="Add a comment or reply…"></textarea>','Post comment',async()=>{
       const body=document.getElementById('omniNewComment').value.trim();
       if(!body)return toast('Write a comment first.');
-      const result=await sb.from('post_comments').insert({post_id:postId,user_id:user.id,body});
+      const result=await sb.from('post_comments').insert({post_id:postId,user_id:user.id,body,parent_comment_id:parentId});
       if(result.error)throw result.error;
       document.getElementById('modalBackdrop').classList.remove('open');
-      toast('Comment posted.'); await refresh();
+      toast(parentId?'Reply posted.':'Comment posted.'); await refresh();
+    });
+    document.getElementById('omniCommentList')?.addEventListener('click',event=>{
+      const button=event.target.closest('[data-comment-reply]');
+      if(!button)return;
+      parentId=button.dataset.commentReply;
+      const target=rows.find(c=>c.id===parentId);
+      const status=document.getElementById('omniReplyingTo');
+      status.hidden=false;
+      status.innerHTML='Replying to '+esc(names.get(target?.user_id)||'comment')+' <button type="button" id="omniCancelReply">Cancel</button>';
+      document.getElementById('omniNewComment').placeholder='Write your reply…';
+      document.getElementById('omniCancelReply').onclick=()=>{parentId=null;status.hidden=true;};
+      document.getElementById('omniNewComment').focus();
     });
   }
 
@@ -206,12 +225,16 @@
     if(!postId)return;
     const action=button.dataset.feedAction;
     try {
-      if(action==='like'){
-        const {data:existing,error:readError}=await sb.from('post_likes').select('post_id').eq('post_id',postId).eq('user_id',user.id).maybeSingle();
+      if(action==='picker'){
+        const picker=card.querySelector('.omni-reaction-picker');
+        if(picker)picker.hidden=!picker.hidden;
+      } else if(action==='react'){
+        const reaction=button.dataset.reaction;
+        const {data:existing,error:readError}=await sb.from('post_likes').select('reaction').eq('post_id',postId).eq('user_id',user.id).maybeSingle();
         if(readError)throw readError;
-        const result=existing
+        const result=existing?.reaction===reaction
           ? await sb.from('post_likes').delete().eq('post_id',postId).eq('user_id',user.id)
-          : await sb.from('post_likes').insert({post_id:postId,user_id:user.id});
+          : await sb.from('post_likes').upsert({post_id:postId,user_id:user.id,reaction},{onConflict:'post_id,user_id'});
         if(result.error)throw result.error;
         await refresh();
       } else if(action==='comments') {
