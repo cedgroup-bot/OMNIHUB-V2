@@ -40,6 +40,15 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Shared media gallery browses recent conversation attachments through expiring signed URLs.
 - Added private push-subscription storage with owner-only RLS as the push-notification foundation. A service worker, VAPID sender, browser subscription flow, and end-to-end push delivery remain follow-up work.
 
+## Notifications & activity center — Build 008
+
+- Added a private per-user notifications feed with unread counters, history, and mark-one/mark-all-as-read actions.
+- Notification preferences are stored per user for new messages, replies, mentions, and follows.
+- A database trigger creates notifications for conversation members when a new message is sent; it classifies replies and @username mentions and respects each recipient's preferences.
+- Notifications are delivered to the recipient through Supabase Realtime with user_id row filtering and RLS.
+- Browser push remains a foundation only: push subscriptions were added in Build 007, but VAPID keys, service-worker registration, and a sender function are still required before device push can be enabled.
+- Follow notifications are preference-ready; a follow graph/action is not yet part of the app.
+
 ## Media & attachments — Build 006
 
 - Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
