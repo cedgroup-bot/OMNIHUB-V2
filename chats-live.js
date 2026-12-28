@@ -12,6 +12,10 @@
   let conversations = [];
   let messageCache = new Map();
   let replyTarget = null;
+  let selectedFiles = [];
+  const MEDIA_BUCKET = 'chat-media';
+  const MAX_FILE_BYTES = 50 * 1024 * 1024;
+  const MAX_ATTACHMENTS = 10;
 
   const say = message => {
     const toast = $('#toast');
@@ -79,6 +83,65 @@
     return button;
   }
 
+
+  async function renderAttachmentRows(rows, container) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const attachment of rows || []) {
+      const { data: signed, error: signedError } = await sb.storage
+        .from(attachment.bucket_id).createSignedUrl(attachment.object_path, 3600);
+      if (signedError || !signed?.signedUrl) continue;
+      const url = signed.signedUrl;
+      const card = document.createElement('div');
+      card.className = 'omni-attachment';
+      const mime = attachment.mime_type || '';
+      const name = attachment.file_name || 'Attachment';
+      if (mime.startsWith('image/')) {
+        const previewLink = document.createElement('a');
+        previewLink.href = url; previewLink.target = '_blank'; previewLink.rel = 'noopener noreferrer';
+        const image = document.createElement('img');
+        image.src = url; image.alt = name; image.loading = 'lazy';
+        previewLink.appendChild(image); card.appendChild(previewLink);
+      } else if (mime.startsWith('video/')) {
+        const video = document.createElement('video');
+        video.src = url; video.controls = true; video.preload = 'metadata'; video.playsInline = true;
+        card.appendChild(video);
+      } else if (mime.startsWith('audio/')) {
+        const audio = document.createElement('audio');
+        audio.src = url; audio.controls = true; audio.preload = 'metadata';
+        card.appendChild(audio);
+      }
+      const link = document.createElement('a');
+      link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.textContent = name; link.className = 'omni-attachment-link';
+      card.appendChild(link);
+      const size = document.createElement('small');
+      size.textContent = formatFileSize(attachment.byte_size);
+      card.appendChild(size);
+      container.appendChild(card);
+    }
+    if (!container.children.length) container.remove();
+  }
+
+  async function renderMessageAttachments(messageId, container) {
+    if (!container || container.dataset.loading === 'true') return;
+    container.dataset.loading = 'true';
+    const { data, error } = await sb.from('message_attachments')
+      .select('id,bucket_id,object_path,file_name,mime_type,byte_size')
+      .eq('message_id', messageId)
+      .order('created_at', { ascending: true });
+    container.dataset.loading = 'false';
+    if (error) { container.textContent = 'Attachments could not be loaded.'; return; }
+    await renderAttachmentRows(data || [], container);
+  }
+
+  function formatFileSize(bytes) {
+    const size = Number(bytes || 0);
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    return (size / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
   function renderMessage(message, senderName, reactions = []) {
     if (knownMessages.has(message.id)) return;
     knownMessages.add(message.id);
@@ -101,8 +164,14 @@
       forwarded.textContent = 'Forwarded';
       el.appendChild(forwarded);
     }
-    body.textContent = message.deleted_at ? 'This message was deleted' : message.body;
+    body.textContent = message.deleted_at ? 'This message was deleted' : (message.body || '');
     el.appendChild(body);
+    if (!message.deleted_at && message.message_type !== 'text') {
+      const attachments = document.createElement('div');
+      attachments.className = 'omni-attachments';
+      el.appendChild(attachments);
+      renderMessageAttachments(message.id, attachments);
+    }
     const meta = document.createElement('span');
     meta.className = 'live-bubble-meta';
     meta.textContent = (senderName || (message.sender_id === user?.id ? 'You' : 'Member')) +
@@ -272,7 +341,24 @@
       const rr = await sb.from('message_reactions').select('message_id,user_id,emoji').in('message_id',messageIds);
       reactionRows = rr.data || [];
     }
+    let attachmentRows = [];
+    if (messageIds.length) {
+      const ar = await sb.from('message_attachments')
+        .select('id,message_id,bucket_id,object_path,file_name,mime_type,byte_size,created_at')
+        .in('message_id', messageIds).order('created_at', { ascending: true });
+      attachmentRows = ar.data || [];
+    }
+    const attachmentsByMessage = new Map();
+    attachmentRows.forEach(a => {
+      if (!attachmentsByMessage.has(a.message_id)) attachmentsByMessage.set(a.message_id, []);
+      attachmentsByMessage.get(a.message_id).push(a);
+    });
     (data || []).forEach(m => renderMessage(m, profiles[m.sender_id], reactionRows.filter(r => r.message_id === m.id)));
+    attachmentsByMessage.forEach((rows, messageId) => {
+      const bubble = messageBox.querySelector('[data-message-id="' + messageId + '"]');
+      const target = bubble?.querySelector('.omni-attachments');
+      if (target) renderAttachmentRows(rows, target);
+    });
     if (!data?.length) setChatPlaceholder('This conversation is ready. Send the first message.');
     realtime = sb.channel('omni-chat-' + conversation.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversation.id }, async payload => {
@@ -287,6 +373,11 @@
           const parent = m.reply_to ? await sb.from('messages').select('id,body').eq('id',m.reply_to).maybeSingle() : null;
           if (parent?.data) messageCache.set(parent.data.id,parent.data);
           renderMessage(m, name);
+          if (m.message_type !== 'text') {
+            const bubble = messageBox.querySelector('[data-message-id="' + m.id + '"]');
+            const target = bubble?.querySelector('.omni-attachments');
+            if (target) renderMessageAttachments(m.id, target);
+          }
         } else if (payload.eventType === 'UPDATE') {
           const m = payload.new;
           const old = messageBox.querySelector('[data-message-id="' + m.id + '"]');
@@ -305,6 +396,19 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, payload => {
         const reaction = payload.new || payload.old;
         if (reaction?.message_id) refreshReactions(reaction.message_id);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_attachments' }, payload => {
+        const messageId = payload.new?.message_id;
+        if (!messageId || !messageCache.has(messageId)) return;
+        const bubble = messageBox.querySelector('[data-message-id="' + messageId + '"]');
+        if (!bubble) return;
+        let target = bubble.querySelector('.omni-attachments');
+        if (!target) {
+          target = document.createElement('div');
+          target.className = 'omni-attachments';
+          bubble.appendChild(target);
+        }
+        renderMessageAttachments(messageId, target);
       }).subscribe();
   }
 
@@ -488,24 +592,130 @@
     await loadConversations();
   }
 
+
+  const attachButton = form.querySelector('[data-action="attach"]');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file'; fileInput.multiple = true; fileInput.hidden = true;
+  fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,audio/mpeg,audio/ogg,audio/webm,application/pdf,text/plain,text/csv,application/rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  form.appendChild(fileInput);
+  const attachmentQueue = document.createElement('div');
+  attachmentQueue.id = 'omniAttachmentQueue';
+  attachmentQueue.className = 'omni-attachment-queue';
+  attachmentQueue.hidden = true;
+  form.insertAdjacentElement('beforebegin', attachmentQueue);
+
+  const extensionMime = {
+    jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',
+    mp4:'video/mp4',mp3:'audio/mpeg',ogg:'audio/ogg',webm:'audio/webm',
+    pdf:'application/pdf',txt:'text/plain',csv:'text/csv',rtf:'application/rtf',
+    doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  };
+  function normalizedMime(file) {
+    if (file.type && file.type !== 'application/octet-stream') return file.type.toLowerCase();
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    return extensionMime[ext] || '';
+  }
+  function fileKind(file) {
+    const mime = normalizedMime(file);
+    if (mime.startsWith('image/')) return 'image';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.startsWith('audio/')) return 'audio';
+    return 'file';
+  }
+  function safeFileName(name) {
+    return name.normalize('NFKC').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-120) || 'attachment';
+  }
+  function showAttachmentQueue() {
+    attachmentQueue.replaceChildren();
+    if (!selectedFiles.length) { attachmentQueue.hidden = true; return; }
+    attachmentQueue.hidden = false;
+    const label = document.createElement('span');
+    label.textContent = selectedFiles.length + ' file(s) selected';
+    const list = document.createElement('span');
+    list.textContent = selectedFiles.map(f => f.name + ' (' + formatFileSize(f.size) + ')').join(' · ');
+    const clear = document.createElement('button');
+    clear.type = 'button'; clear.textContent = 'Remove all';
+    clear.onclick = () => { selectedFiles = []; fileInput.value = ''; showAttachmentQueue(); };
+    attachmentQueue.append(label, list, clear);
+  }
+  if (attachButton) {
+    attachButton.addEventListener('click', e => {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!user) return say('Sign in to attach files.');
+      if (!activeConversation) return say('Open a conversation first.');
+      if (activeConversation.kind === 'channel' && !['owner','admin'].includes(activeConversation.role)) return say('Only channel admins can publish.');
+      fileInput.click();
+    }, true);
+  }
+  fileInput.addEventListener('change', () => {
+    const files = Array.from(fileInput.files || []);
+    if (files.length > MAX_ATTACHMENTS) { say('You can attach up to ' + MAX_ATTACHMENTS + ' files at once.'); fileInput.value = ''; return; }
+    const invalid = files.find(file => !normalizedMime(file) || file.size > MAX_FILE_BYTES);
+    if (invalid) {
+      say(!normalizedMime(invalid) ? 'Unsupported file type: ' + invalid.name : invalid.name + ' exceeds the 50 MB limit.');
+      fileInput.value = ''; return;
+    }
+    selectedFiles = files;
+    showAttachmentQueue();
+  });
+
   // Capture before legacy demo handlers so they cannot write fake local messages.
   form.addEventListener('submit', async e => {
     e.preventDefault(); e.stopImmediatePropagation();
     const input = $('#messageInput');
     const body = input.value.trim();
-    if (!body) return;
+    const files = selectedFiles.slice();
+    if (!body && !files.length) return;
     if (!user) return say('Sign in to send real messages.');
     if (!activeConversation) return say('Open or create a conversation first.');
     if (activeConversation.kind === 'channel' && !['owner','admin'].includes(activeConversation.role)) return say('Only channel admins can publish.');
-    const { error } = await sb.from('messages').insert({
-      conversation_id: activeConversation.id,
-      sender_id: user.id,
-      body,
-      message_type: 'text',
-      reply_to: replyTarget?.id || null
-    });
-    if (error) say(error.message);
-    else { input.value = ''; setReplyTarget(null); }
+    if (files.length > MAX_ATTACHMENTS || files.some(file => !normalizedMime(file) || file.size > MAX_FILE_BYTES)) return say('One or more attachments are invalid or exceed 50 MB.');
+    const send = form.querySelector('.send');
+    send.disabled = true;
+    try {
+      const { data: message, error } = await sb.from('messages').insert({
+        conversation_id: activeConversation.id,
+        sender_id: user.id,
+        body,
+        message_type: files.length ? fileKind(files[0]) : 'text',
+        reply_to: replyTarget?.id || null
+      }).select('id').single();
+      if (error) throw error;
+      const uploadedPaths = [];
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const mime = normalizedMime(file);
+          const path = activeConversation.id + '/' + user.id + '/' + message.id + '/' +
+            (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + i) + '-' + safeFileName(file.name);
+          say('Uploading ' + (i + 1) + ' of ' + files.length + ': ' + file.name);
+          const upload = await sb.storage.from(MEDIA_BUCKET).upload(path, file, {
+            cacheControl: '3600', upsert: false, contentType: mime
+          });
+          if (upload.error) throw upload.error;
+          uploadedPaths.push(path);
+          const metadata = await sb.from('message_attachments').insert({
+            message_id: message.id, bucket_id: MEDIA_BUCKET, object_path: path,
+            file_name: file.name, mime_type: mime, byte_size: file.size
+          });
+          if (metadata.error) throw metadata.error;
+        }
+      } catch (uploadError) {
+        if (uploadedPaths.length) await sb.storage.from(MEDIA_BUCKET).remove(uploadedPaths);
+        await sb.from('messages').delete().eq('id', message.id);
+        throw uploadError;
+      }
+      input.value = '';
+      selectedFiles = []; fileInput.value = ''; showAttachmentQueue();
+      setReplyTarget(null);
+      say(files.length ? 'Message sent with ' + files.length + ' attachment(s).' : 'Message sent.');
+    } catch (error) {
+      say(error.message || 'Could not send this message.');
+    } finally {
+      send.disabled = !(activeConversation && (activeConversation.kind !== 'channel' || ['owner','admin'].includes(activeConversation.role)));
+    }
   }, true);
 
   // Prevent the legacy seeded rows from switching to fake demo conversations.
