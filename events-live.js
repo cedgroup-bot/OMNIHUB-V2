@@ -25,7 +25,7 @@
     ]);
     if(ev.error)throw ev.error;if(members.error)throw members.error;
     events=ev.data||[];roles=new Map((members.data||[]).map(x=>[x.community_id,x.role]));
-    const ids=[...new Set(events.map(x=>x.community_id))];
+    const ids=[...new Set([...events.map(x=>x.community_id),...(members.data||[]).map(x=>x.community_id)])];
     const cr=ids.length?await sb.from('communities').select('id,name,is_private').in('id',ids):{data:[],error:null};
     if(cr.error)throw cr.error;communities=cr.data||[];
     countEl.textContent=events.length+' events';renderList();
