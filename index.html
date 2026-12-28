@@ -149,7 +149,7 @@
 </div>
 <div class="modal-backdrop" id="modalBackdrop"><div class="modal" role="dialog" aria-modal="true"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="modalTitle">OmniHub</h2><button class="icon-btn" id="modalClose" type="button">✕</button></div><div id="modalBody"></div><div class="modal-actions" id="modalActions"></div></div></div><nav class="mobile-nav"><button class="active" data-view="feed"><span>▦</span>Feed</button><button data-view="discover"><span>⌕</span>Discover</button><button data-view="chats"><span>◉</span>Chats</button><button data-view="inbox"><span>✉</span>Inbox</button><button data-view="profile"><span>◎</span>Profile</button></nav><div class="toast" id="toast"></div>
 <script>
-const titles={feed:'Your Feed',chats:'Your Chats',inbox:'Your Inbox',profile:'Your Profile'};
+const titles={feed:'Your Feed',discover:'Search & Discover',chats:'Your Chats',inbox:'Your Inbox',profile:'Your Profile'};
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.classList.remove('show'),2300)}
 function showView(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===v));document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===v));document.getElementById('pageTitle').textContent=titles[v]||'OmniHub';}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
