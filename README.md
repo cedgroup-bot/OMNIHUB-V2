@@ -38,7 +38,7 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Typing indicators use short-lived Broadcast events; online status uses Realtime Presence.
 - Message delivery/read receipts are stored per message and member with RLS; chat opening and visibility return mark received messages read.
 - Shared media gallery browses recent conversation attachments through expiring signed URLs.
-- Added private push-subscription storage with owner-only RLS as the push-notification foundation. A service worker, VAPID sender, and end-to-end push delivery remain follow-up work.
+- Added private push-subscription storage with owner-only RLS as the push-notification foundation. A service worker, VAPID sender, browser subscription flow, and end-to-end push delivery remain follow-up work.
 
 ## Media & attachments — Build 006
 
