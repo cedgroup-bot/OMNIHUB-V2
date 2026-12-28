@@ -31,6 +31,17 @@
 .chat-window .composer .send:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:720px){.omni-message-actions{opacity:1}.omni-message-action{padding:5px 7px}}
 
+
+.omni-attachment-queue{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:8px 14px;color:#cbd4e6;font-size:10px;border-top:1px solid var(--line)}
+.omni-attachment-queue[hidden]{display:none}
+.omni-attachment-queue span:nth-child(2){flex:1;min-width:120px;color:var(--muted);overflow-wrap:anywhere}
+.omni-attachment-queue button{border:1px solid #4a426b;background:#282344;border-radius:8px;padding:5px 8px;font-size:10px}
+.omni-attachments{display:grid;gap:8px;margin-top:9px;max-width:min(420px,100%)}
+.omni-attachment{display:grid;gap:5px;background:#0b111d66;border:1px solid #ffffff20;border-radius:10px;padding:7px;min-width:0}
+.omni-attachment img,.omni-attachment video{display:block;max-width:100%;max-height:280px;border-radius:7px;object-fit:contain}
+.omni-attachment audio{width:min(300px,100%);max-width:100%}
+.omni-attachment-link{font-size:11px;color:#c9bdff;overflow-wrap:anywhere}
+.omni-attachment small{font-size:9px;opacity:.65}
 </style></head>
 <body><div class="app">
 <aside class="sidebar"><div class="brand"><div class="logo">O</div><div><strong>OmniHub</strong><small>ONE SPACE. EVERYTHING.</small></div></div>
