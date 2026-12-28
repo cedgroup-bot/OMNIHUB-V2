@@ -91,8 +91,25 @@
     stopRealtime();
     $('#chatName').textContent = conversation.displayTitle;
     $('#chatAvatar').textContent = conversation.avatar || 'OH';
-    const sub = conversation.kind === 'group' ? 'Group conversation' : conversation.kind === 'channel' ? 'Channel' : 'OmniHub direct message';
+    const sub = conversation.kind === 'group' ? 'Group conversation' : conversation.kind === 'channel' ? 'Channel · ' + (conversation.role === 'owner' || conversation.role === 'admin' ? 'You can publish' : 'Read-only') : 'OmniHub direct message';
     $('.chat-top small').textContent = sub;
+    const composerInput = $('#messageInput');
+    const composerSend = form.querySelector('.send');
+    const canPost = conversation.kind !== 'channel' || ['owner','admin'].includes(conversation.role);
+    composerInput.disabled = !canPost;
+    composerInput.placeholder = canPost ? 'Write a message...' : 'Only channel admins can publish';
+    composerSend.disabled = !canPost;
+    let tools = $('#omniConversationTools');
+    if (!tools) {
+      tools = document.createElement('div');
+      tools.id = 'omniConversationTools';
+      tools.style.cssText = 'display:flex;gap:6px;align-items:center;margin-left:auto';
+      $('.chat-top').appendChild(tools);
+    }
+    tools.innerHTML = '<button type="button" class="icon-btn" id="omniMembersBtn" title="View members">Members</button>' +
+      (conversation.kind !== 'direct' && ['owner','admin'].includes(conversation.role) ? '<button type="button" class="icon-btn" id="omniAddMembersBtn" title="Add members">＋ Add</button>' : '');
+    $('#omniMembersBtn').onclick = () => viewMembers(conversation);
+    if ($('#omniAddMembersBtn')) $('#omniAddMembersBtn').onclick = () => addMembers(conversation);
     setChatPlaceholder('Loading messages…');
     const { data, error } = await sb.from('messages')
       .select('id,conversation_id,sender_id,body,message_type,created_at,deleted_at')
@@ -158,7 +175,7 @@
           if (p.data) { title = p.data.display_name; avatar = title.split(/\s+/).map(x => x[0]).join('').slice(0,2).toUpperCase(); }
         }
       }
-      conversations.push({ id:c.id, kind:c.kind, title, displayTitle:title, avatar, otherUserId: c.kind === 'direct' ? otherId : null, created_at:c.created_at });
+      conversations.push({ id:c.id, kind:c.kind, title, displayTitle:title, avatar, role:row.role, otherUserId: c.kind === 'direct' ? otherId : null, created_at:c.created_at });
     }
     list.querySelectorAll('[data-chat], [data-chat-id], .chat-empty').forEach(el => el.remove());
     const search = $('#omniChatSearch');
@@ -199,6 +216,79 @@
     list.querySelectorAll('.chat-row').forEach(row => row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none');
   }
 
+  async function findProfilesFromPrompt(label) {
+    const raw = prompt(label);
+    if (!raw) return null;
+    const usernames = [...new Set(raw.split(',').map(x => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
+    if (!usernames.length) return null;
+    const { data, error } = await sb.from('profiles').select('id,username,display_name').in('username', usernames);
+    if (error) { say(error.message); return null; }
+    const found = data || [];
+    const missing = usernames.filter(name => !found.some(p => p.username?.toLowerCase() === name));
+    if (missing.length) { say('Username not found: ' + missing.join(', ')); return null; }
+    return found.filter(p => p.id !== user.id);
+  }
+
+  async function createCommunity(kind) {
+    if (!user) return say('Sign in before creating a group or channel.');
+    const title = prompt(kind === 'group' ? 'Group name:' : 'Channel name:');
+    if (!title?.trim()) return;
+    const description = prompt('Description (optional):') || '';
+    const invitees = await findProfilesFromPrompt('Invite usernames separated by commas (optional):');
+    if (invitees === null) return;
+    const { data: convo, error } = await sb.from('conversations')
+      .insert({ kind, title: title.trim().slice(0,80), description: description.trim().slice(0,500), created_by:user.id, is_public:false })
+      .select().single();
+    if (error) return say(error.message);
+    const owner = await sb.from('conversation_members').insert({ conversation_id:convo.id, user_id:user.id, role:'owner' });
+    if (owner.error) { await sb.from('conversations').delete().eq('id',convo.id); return say(owner.error.message); }
+    if (invitees.length) {
+      const added = await sb.from('conversation_members').insert(invitees.map(p => ({conversation_id:convo.id,user_id:p.id,role:'member'})));
+      if (added.error) {
+        say('Created, but some invitations could not be added: ' + added.error.message);
+      } else say(kind === 'group' ? 'Group created and members invited.' : 'Private channel created and members invited.');
+    } else say(kind === 'group' ? 'Group created.' : 'Private channel created.');
+    await loadConversations();
+  }
+
+  async function viewMembers(conversation) {
+    const { data, error } = await sb.from('conversation_members').select('user_id,role').eq('conversation_id',conversation.id).order('joined_at');
+    if (error) return say(error.message);
+    const ids = (data || []).map(m => m.user_id);
+    const profilesResult = ids.length ? await sb.from('profiles').select('id,username,display_name').in('id',ids) : {data:[]};
+    const profiles = profilesResult.data || [];
+    const lines = (data || []).map(m => {
+      const p = profiles.find(x => x.id === m.user_id);
+      return (p?.display_name || 'Member') + ' · @' + (p?.username || 'unknown') + ' · ' + m.role;
+    });
+    alert((conversation.displayTitle || 'Conversation') + '\\n\\n' + lines.join('\\n'));
+  }
+
+  async function addMembers(conversation) {
+    if (!['owner','admin'].includes(conversation.role)) return say('Only group or channel admins can invite members.');
+    const invitees = await findProfilesFromPrompt('Add usernames separated by commas:');
+    if (!invitees?.length) return;
+    const existing = await sb.from('conversation_members').select('user_id').eq('conversation_id',conversation.id);
+    const already = new Set((existing.data || []).map(x => x.user_id));
+    const newMembers = invitees.filter(p => !already.has(p.id));
+    if (!newMembers.length) return say('Those users are already members.');
+    const { error } = await sb.from('conversation_members').insert(newMembers.map(p => ({conversation_id:conversation.id,user_id:p.id,role:'member'})));
+    if (error) return say(error.message);
+    say(newMembers.length + ' member(s) added.');
+    await loadConversations();
+  }
+
+  async function createCommunityButtons() {
+    const groupButton = document.createElement('button');
+    groupButton.type = 'button'; groupButton.textContent = '＋ Group';
+    groupButton.onclick = () => createCommunity('group');
+    const channelButton = document.createElement('button');
+    channelButton.type = 'button'; channelButton.textContent = '＋ Channel';
+    channelButton.onclick = () => createCommunity('channel');
+    const newChat = $('#omniNewChat');
+    newChat?.parentElement?.append(groupButton, channelButton);
+  }
+
   async function startDirectChat() {
     if (!user) return say('Sign in before starting a chat.');
     const username = prompt('Enter the exact OmniHub username (without @):');
@@ -228,6 +318,7 @@
     if (!body) return;
     if (!user) return say('Sign in to send real messages.');
     if (!activeConversation) return say('Open or create a conversation first.');
+    if (activeConversation.kind === 'channel' && !['owner','admin'].includes(activeConversation.role)) return say('Only channel admins can publish.');
     const { error } = await sb.from('messages').insert({
       conversation_id: activeConversation.id,
       sender_id: user.id,
@@ -250,6 +341,7 @@
     tools.innerHTML = '<button type="button" id="omniNewChat">＋ New chat</button>';
     head.appendChild(tools);
     $('#omniNewChat').onclick = startDirectChat;
+    createCommunityButtons();
   }
 
   async function syncSession(session) {
