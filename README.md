@@ -135,3 +135,13 @@ OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
 - Added RLS for stories, view receipts, and the private `story-media` Storage bucket; media uploads are scoped to each user's own folder and limited to image formats up to 10 MB.
 - Stories are included in Supabase Realtime. Expired stories are hidden by database policy and query filters; physical cleanup of expired rows/media is not yet scheduled.
 - Multi-account browser/device verification remains pending because the project currently has no populated profiles or story data.
+
+## Reactions & Engagement — Build 013
+
+- Extended post reactions to six choices: Like, Love, Laugh, Wow, Sad, and Angry. Each user has one active reaction per post and can change or remove it.
+- Added an inline reaction picker and updated feed counts to show reactions.
+- Added one-level threaded replies to post comments, with reply-to selection and cancel support.
+- Added engagement notifications for post comments, comment replies, and reactions. Notifications respect the existing reply preference and a new per-user `reactions_enabled` preference (default enabled).
+- Added RLS-safe reaction updates, parent-comment validation, and Realtime publication coverage for reactions and comments.
+- Existing likes are retained as the `like` reaction; no existing reaction rows are discarded.
+- Multi-account notification delivery and comment-thread UI testing remain pending until test profiles/posts are available.
