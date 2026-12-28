@@ -61,7 +61,7 @@ Then open http://localhost:8000.
 
 ## Verification status
 
-- JavaScript syntax validation passed for `chats-live.js` after Build 005; Build 006 media changes are pending validation.
+- Build 006 JavaScript syntax validation and live browser upload/download testing are pending.
 - Supabase security checks returned no findings after the message tools changes.
 - Message-reference validation trigger was inspected after deployment.
 - Realtime publication was queried and includes both `messages` and `message_reactions`.
