@@ -42,6 +42,19 @@
 .omni-attachment audio{width:min(300px,100%);max-width:100%}
 .omni-attachment-link{font-size:11px;color:#c9bdff;overflow-wrap:anywhere}
 .omni-attachment small{font-size:9px;opacity:.65}
+
+.omni-typing-indicator{min-height:18px;padding:3px 14px;color:#b9a9ff;font-size:11px}
+.omni-gallery-backdrop{display:none;position:absolute;inset:0;z-index:30;background:#050711dd;padding:20px;align-items:center;justify-content:center}
+.omni-gallery-backdrop.open{display:flex}
+.omni-gallery{width:min(720px,100%);max-height:85%;overflow:auto;background:#151b2a;border:1px solid var(--line);border-radius:18px;padding:16px}
+.omni-gallery header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.omni-gallery header button{background:#252d40;border:0;border-radius:8px;padding:7px 10px}
+.omni-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.omni-gallery-item{display:flex;flex-direction:column;gap:7px;min-width:0;padding:8px;background:#0c1220;border:1px solid #ffffff18;border-radius:10px;color:var(--text);text-decoration:none}
+.omni-gallery-item img{width:100%;height:110px;object-fit:cover;border-radius:7px}
+.omni-gallery-item small{overflow-wrap:anywhere;color:#c9bdff}
+.omni-gallery-file-icon{height:110px;display:grid;place-items:center;font-size:34px;background:#22283a;border-radius:7px}
+.chat-top{position:relative}
 </style></head>
 <body><div class="app">
 <aside class="sidebar"><div class="brand"><div class="logo">O</div><div><strong>OmniHub</strong><small>ONE SPACE. EVERYTHING.</small></div></div>
