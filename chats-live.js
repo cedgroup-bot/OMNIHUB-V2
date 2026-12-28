@@ -218,7 +218,8 @@
 
   async function findProfilesFromPrompt(label) {
     const raw = prompt(label);
-    if (!raw) return null;
+    if (raw === null) return null;
+    if (!raw.trim()) return [];
     const usernames = [...new Set(raw.split(',').map(x => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
     if (!usernames.length) return null;
     const { data, error } = await sb.from('profiles').select('id,username,display_name').in('username', usernames);
