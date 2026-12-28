@@ -107,3 +107,12 @@ Then open http://localhost:8000.
 ## Project integrity
 
 OmniHub is a fresh project. Do not reuse prior builds or unrelated repositories.
+
+## Personalized feed — Build 010
+
+- Added authenticated posts with optional image URLs, follow-based feed visibility, and private-profile enforcement.
+- Added persistent likes and comments, reposts, feed pagination, activity-based ranking within each page, and Realtime refreshes.
+- Added RLS policies for posts, likes, and comments. Authors can edit/delete their own posts; users can interact only with posts they are allowed to view.
+- Feed reads are limited to the signed-in user and accounts they actively follow. Private-account posts require an accepted follow.
+- New feed tables are granted only to authenticated users; RLS remains the row-level boundary.
+- Browser-based multi-account testing and live-device validation remain pending.
