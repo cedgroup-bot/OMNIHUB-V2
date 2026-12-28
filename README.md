@@ -32,6 +32,14 @@ A new social and messaging platform foundation. The sole source of truth is this
 - Database trigger validates that reply targets belong to the same conversation and that a forwarded source is visible to the current user.
 - Reactions are included in the Supabase Realtime publication.
 
+## Chat experience & notifications — Build 007
+
+- Conversation-scoped private Realtime channels authorize presence and broadcast access through conversation membership.
+- Typing indicators use short-lived Broadcast events; online status uses Realtime Presence.
+- Message delivery/read receipts are stored per message and member with RLS; chat opening and visibility return mark received messages read.
+- Shared media gallery browses recent conversation attachments through expiring signed URLs.
+- Added private push-subscription storage with owner-only RLS as the push-notification foundation. A service worker, VAPID sender, and end-to-end push delivery remain follow-up work.
+
 ## Media & attachments — Build 006
 
 - Upload images, MP4 video, audio, PDF, text, CSV, RTF, and common Word/Excel/PowerPoint documents in Chats.
